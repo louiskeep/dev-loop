@@ -178,7 +178,10 @@ def count_section(text, section) -> tuple:
         if m:
             inside, col = m.group(1) == section, None
             continue
-        if not inside or not line.startswith("|"):
+        if not line.startswith("|"):
+            col = None  # a new table finds its own State column
+            continue
+        if not inside:
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if set(cells[0]) <= set("-: "):
@@ -214,16 +217,29 @@ def goal(cfg):
     at `ref` (default origin/main) so a stale checkout cannot skew the count. None when
     the project names no goal. Cached by the ref's commit."""
     g = cfg.get("goal")
-    if not g:
+    if g is None:
         return None
-    repo = g.get("repo") or Path(cfg["roadmap"]["path"]).parents[1]
+    if not (
+        isinstance(g, dict)
+        and isinstance(g.get("title"), str)
+        and isinstance(g.get("section"), str)
+    ):
+        raise ValueError("goal needs title and section")
+    repo = g.get("repo")
+    if not repo:
+        path = (cfg.get("roadmap") or {}).get("path")
+        if not isinstance(path, str):
+            raise ValueError("goal needs a repo or a roadmap path")
+        repo = Path(path).parents[1]
     ref = g.get("ref", "origin/main")
     groups = g.get("groups", "docs/roadmap/groups")
     sha = _git(repo, "rev-parse", ref).strip()
     key = (str(repo), sha, groups, g["section"])
     if key not in _goal_cache:
         left = total = 0
-        for name in _git(repo, "ls-tree", "--name-only", f"{sha}:{groups}").split():
+        # -z: names are NUL-separated, so a name with a space stays one name.
+        names = _git(repo, "ls-tree", "-z", "--name-only", f"{sha}:{groups}")
+        for name in names.split("\0"):
             if name.endswith(".md"):
                 text = _git(repo, "show", f"{sha}:{groups}/{name}")[:MAX_BYTES]
                 a, b = count_section(text, g["section"])

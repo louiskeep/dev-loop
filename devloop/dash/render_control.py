@@ -126,8 +126,12 @@ def decided_list(v, now) -> str:
 
 def controls(v, token) -> str:
     # Pause and "Run a tick now" were taken off the page (owner 2026-11-26): a live /loop
-    # session drives the project, and neither button reaches it. The routes stay for scripts.
-    return '<div class="controls"><span class="cmsg muted" role="status"></span></div>'
+    # session drives the project, and neither button reaches it. The routes stay for scripts,
+    # and a script reads the write token from this hidden input on every page.
+    return (
+        f'<div class="controls">{_hidden(t=token)}'
+        '<span class="cmsg muted" role="status"></span></div>'
+    )
 
 
 def _simple(action, token, label) -> str:

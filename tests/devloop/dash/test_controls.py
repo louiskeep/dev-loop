@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import pathlib
+import re
 import stat
 import subprocess
 import sys
@@ -1219,3 +1220,18 @@ def test_hold_form_key_survives_a_hex_looking_slice_name(proj, dash, srv):
     assert approve["fields"]["key"] == f"hold:{k}"
     assert submit(srv, approve)[0] == 303
     assert slices.load(proj, k)["phase"] == "FRAME"
+
+
+def test_page_without_questions_carries_write_token(proj, dash, srv):
+    # Remove every question so no question form can carry the token.
+    notes.questions_path(proj).unlink()
+    v, page = render_page(proj, token="tok-xyz")
+    assert "/act/answer" not in page
+    assert page.count('<input type="hidden" name="t" value="tok-xyz">') == 1
+    status, _h, body = call(srv, "/")
+    assert status == 200
+    got = re.search(rb'name="t" value="([^"]+)"', body).group(1).decode()
+    assert got == srv.token
+    code, _h, _b = post(srv, "/act/pause", {}, token=got)
+    assert code in (200, 303)
+    assert (store.state_dir(proj) / "PAUSE").exists()
