@@ -761,6 +761,22 @@ mutate "configured_repos drops an unreadable config silently" devloop/project.py
 mutate "the installer reads project configs by its own walk" devloop/install.py \
   '    repos, unreadable = project.configured_repos()' \
   '    repos, unreadable = [], []' tests/devloop/test_configured_repos.py
+G=tests/devloop/dash/test_goal.py
+mutate "the goal title skips the plain-line rule" devloop/dash/view.py \
+  'goal_title=_plain_line(g.get("title"), roadmap.TITLE_LIMIT),' 'goal_title=g.get("title"),' \
+  $G::test_goal_title_with_commit_id_and_double_space_renders
+mutate "a table that is not under a heading keeps the last State column" devloop/dash/roadmap.py \
+  '            col = None  # a new table finds its own State column
+            continue' '            continue' \
+  $G::test_count_section_reads_each_tables_state_column
+mutate "goal group names are split on spaces" devloop/dash/roadmap.py \
+  '"ls-tree", "-z", "--name-only", f"{sha}:{groups}")
+        for name in names.split("\0"):' '"ls-tree", "--name-only", f"{sha}:{groups}")
+        for name in names.split():' \
+  $G::test_goal_counts_group_file_with_space_in_name
+mutate "the controls block drops the write token" devloop/dash/render_control.py \
+  "f'<div class=\"controls\">{_hidden(t=token)}'" "'<div class=\"controls\">'" \
+  tests/devloop/dash/test_controls.py::test_page_without_questions_carries_write_token
 
 echo
 echo "killed: $killed  survived: $survived  stale: $stale  red-base: $redbase"

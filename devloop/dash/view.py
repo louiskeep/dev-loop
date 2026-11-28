@@ -1283,7 +1283,9 @@ def build_view(project, proc="/proc", now=None, cache=None) -> dict:
     view["kpi"] = live.kpi(ctx, view, states, now_s)
     g = _try(lambda: roadmap.goal(ctx.cfg), ctx.bad, "roadmap-goal", None) or {}
     view["kpi"].update(
-        goal_title=g.get("title"), goal_left=g.get("left"), goal_total=g.get("total")
+        goal_title=_plain_line(g.get("title"), roadmap.TITLE_LIMIT),
+        goal_left=g.get("left"),
+        goal_total=g.get("total"),
     )
     view["sources"] = _sources(ctx)  # last: every reader above may add a damaged name
     sealed = _seal(view, VIEW_SCHEMA, _labels(cfg))
