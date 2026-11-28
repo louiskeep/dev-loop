@@ -20,6 +20,7 @@ FETCH_REUSE = datetime.timedelta(minutes=5)
 GH_REUSE = datetime.timedelta(minutes=10)
 GH_KEEP = datetime.timedelta(days=1)
 MAX_PAGES = 10
+PR_CHUNK = 25  # pull requests per GraphQL call, so a long DONE history stays under the size limit
 CONTEXTS = (
     "contexts(first: 50{after}) {{ pageInfo {{ hasNextPage endCursor }} nodes {{ "
     "__typename ... on CheckRun {{ name conclusion status isRequired(pullRequestNumber: {n}) }} "
@@ -39,7 +40,12 @@ class Sources:
     lifts: dict
     merges: dict
     repos: dict = field(default_factory=dict)  # name -> path, slug, base, required
-    shipped: tuple | None = None  # (repo name, path inside the repo)
+    # (repo name, path inside the repo); (None, None) when shipped_doc is set but no repo holds it
+    shipped: tuple | None = None
+    unreadable: list = field(
+        default_factory=list
+    )  # stems of slice files that did not load
+    state_damaged: bool = False  # invariants-state.json was unreadable
 
 
 def _run(argv, cwd=None, timeout=120):
@@ -63,7 +69,11 @@ def _git(repo, *args):
 
 
 def _fetch(repo, name, state, now):
-    """One `git fetch` per repo, reused for five minutes after it worked."""
+    """One `git fetch` per repo, reused for five minutes after it worked.
+
+    The fetch writes FETCH_HEAD and remote-tracking refs: that follows plan S1, which allows git
+    metadata writes (the invariants never touch a slice, a run or a question).
+    """
     last = state["fetch"].get(name)
     if last and now - inv.ts(last) < FETCH_REUSE:
         return True
@@ -113,7 +123,7 @@ def _git_facts(src, state, now):
         )
         if wanted:
             shipped = UNCHECKED
-            if fetch(name):
+            if name is not None and fetch(name):
                 repo = src.repos[name]
                 rc, text = _git(repo, "show", f"origin/{repo['base']}:{rel}")
                 shipped = text if rc == 0 else UNCHECKED
@@ -167,7 +177,9 @@ def _node_facts(slug, n, node, cwd):
     """Facts from one pull request node, following context pages on the same head."""
     commit = (((node.get("commits") or {}).get("nodes")) or [{}])[0].get("commit") or {}
     rollup = commit.get("statusCheckRollup")
-    checks, complete = [], True
+    # No commit data at all is a reply that lost the checks; a null rollup on a real commit
+    # means the PR has no checks yet.
+    checks, complete = [], bool(commit.get("oid"))
     if rollup:
         page = rollup["contexts"]
         checks = _checks(page["nodes"])
@@ -206,24 +218,26 @@ def _graphql_prs(repo, numbers):
     owner, name = slug.split("/")
     cwd = repo["path"] if Path(repo["path"]).is_dir() else None
     contexts = lambda n: CONTEXTS.format(after="", n=n)
-    parts = " ".join(
+    parts = lambda chunk: " ".join(
         f"p{n}: pullRequest(number: {n}) {{ {PR_FIELDS} commits(last: 1) {{ nodes {{ commit "
         f"{{ oid statusCheckRollup {{ {contexts(n)} }} }} }} }} }}"
-        for n in numbers
-    )
-    data = _graphql(
-        slug,
-        f'query {{ repository(owner: "{owner}", name: "{name}") {{ {parts} }} }}',
-        cwd,
+        for n in chunk
     )
     found = {}
-    for n in numbers:
-        node = (data or {}).get(f"p{n}")
-        try:
-            found[n] = _node_facts(slug, n, node, cwd) if node else None
-        except (KeyError, TypeError, ValueError):
-            found[n] = None
-    return found if data is not None else None
+    for i in range(0, len(numbers), PR_CHUNK):
+        chunk = numbers[i : i + PR_CHUNK]
+        data = _graphql(
+            slug,
+            f'query {{ repository(owner: "{owner}", name: "{name}") {{ {parts(chunk)} }} }}',
+            cwd,
+        )
+        for n in chunk:
+            node = (data or {}).get(f"p{n}")
+            try:
+                found[n] = _node_facts(slug, n, node, cwd) if node else None
+            except (KeyError, TypeError, ValueError):
+                found[n] = None
+    return found
 
 
 def _view_facts(repo, n):
@@ -256,7 +270,7 @@ def _view_facts(repo, n):
             "head": doc["headRefOid"],
             "merge_state": doc.get("mergeStateStatus"),
             "checks": checks,
-            "complete": True,
+            "complete": isinstance(doc.get("statusCheckRollup"), list),
         }
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -283,7 +297,7 @@ def _github_facts(src, state, now):
         if not todo or repo is None or not repo["slug"]:
             prs.update({(name, n): UNCHECKED for n in todo})
             continue
-        facts = _graphql_prs(repo, todo) or {}
+        facts = _graphql_prs(repo, todo)
         for n in todo:
             key = f"{name}#{n}"
             if facts.get(n) is None and not (
@@ -311,26 +325,37 @@ def _github_facts(src, state, now):
     return prs, usable
 
 
-def _read_events(project, state):
-    """slice-moved events past the stored offset. The first scan reads none."""
+def _read_events(project, state, damaged=False):
+    """(moves, new offset, unreadable). The first scan reads none.
+
+    `unreadable` is true when a complete journal line did not parse, or when the stored offset
+    was lost to a damaged state file: either way moves may have gone unchecked.
+    """
     path = store.state_dir(project) / "events.jsonl"
-    size = path.stat().st_size if path.exists() else 0
+    if not path.exists():
+        return [], 0, damaged
+    size = path.stat().st_size
     off = state.get("offset")
     if off is None or off > size:
-        return [], size
+        return [], size, damaged
     with open(path, "rb") as fh:
         fh.seek(off)
         chunk = fh.read(size - off)
     chunk = chunk[: chunk.rfind(b"\n") + 1]
-    moves = []
+    moves, lost = [], damaged
     for raw in chunk.decode("utf-8", "replace").splitlines():
+        if not raw.strip():
+            continue
         try:
             ev = json.loads(raw)
         except ValueError:
+            lost = True
             continue
-        if isinstance(ev, dict) and ev.get("kind") == "slice-moved":
+        if not isinstance(ev, dict):
+            lost = True
+        elif ev.get("kind") == "slice-moved":
             moves.append(ev)
-    return moves, off + len(chunk)
+    return moves, off + len(chunk), lost
 
 
 def _read_runs(project):
@@ -341,9 +366,7 @@ def _read_runs(project):
         try:
             req = store.read_json(rd / "request.json")
         except store.StoreError:
-            continue
-        if not req:
-            continue
+            req = {}  # the run still exists: keep its exit and activity as evidence
         out = req.get("out")
         files = [
             rd / "exit",
@@ -354,7 +377,9 @@ def _read_runs(project):
         found.append(
             {
                 "id": rd.name,
-                "key": f"{req.get('row')}--{req.get('slice')}",
+                "key": f"{req['row']}--{req['slice']}"
+                if req.get("row") and req.get("slice")
+                else None,
                 "exited": (rd / "exit").is_file(),
                 "closed": any((rd / m).is_file() for m in inv.FINAL_MARKERS),
                 "active": max(times) if times else None,
@@ -370,7 +395,7 @@ def build_snapshot(project, src, state, *, github, now):
     )  # the stored copy stays as it was until the scan ends
     for slot in ("fetch", "gh", "gh_try"):
         nxt.setdefault(slot, {})
-    moves, offset = _read_events(project, state)
+    moves, offset, lost = _read_events(project, state, src.state_damaged)
     ancestors, shipped = _git_facts(src, nxt, now)
     prs, usable = _github_facts(src, nxt, now) if github else ({}, False)
     snap = Snapshot(
@@ -381,6 +406,8 @@ def build_snapshot(project, src, state, *, github, now):
         questions=src.questions,
         lifts=src.lifts,
         moves=moves,
+        moves_unreadable=lost,
+        unreadable=src.unreadable,
         prev_mode=state.get("mode"),
         runs=_read_runs(project),
         shipped=shipped,

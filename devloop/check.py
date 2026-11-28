@@ -227,16 +227,19 @@ def _repos(cfg):
 
 def _shipped(cfg):
     doc = cfg.get("shipped_doc")
+    if not doc:
+        return None  # not configured: I2 does not run
     for r in cfg["repos"]:
         try:
             return r["name"], str(Path(doc).relative_to(r["path"]))
         except (TypeError, ValueError):
             continue
-    return None
+    # Configured but in no repo: I2 cannot read it, so it is unchecked, not disabled.
+    return (None, None)
 
 
-def _sources(project, cfg) -> probes.Sources:
-    all_slices = slices.load_all(project)[0]
+def _sources(project, cfg, state_damaged=False) -> probes.Sources:
+    all_slices, bad_slices = slices.load_all(project)
     qs = _questions(project)
     lifts = {}
     for s in all_slices:
@@ -252,6 +255,8 @@ def _sources(project, cfg) -> probes.Sources:
         merges=board.merge_records(project),
         repos=_repos(cfg),
         shipped=_shipped(cfg),
+        unreadable=bad_slices,
+        state_damaged=state_damaged,
     )
 
 
@@ -289,14 +294,16 @@ def run_invariants(
     cfg = projmod.load_project(project)
     path = store.state_dir(project) / "invariants-state.json"
     with store.locked(path):
+        damaged = False
         try:
             state = store.read_json(path)
         except store.StoreError:
-            state = {}
+            state, damaged = {}, True
         snap, nxt = probes.build_snapshot(
-            project, _sources(project, cfg), state, github=github, now=now
+            project, _sources(project, cfg, damaged), state, github=github, now=now
         )
         results = invariants.run(snap)
+        # alert writes alerts.json on a first sighting: allowed by plan S1.
         invariants.record(results, _Sink(project), alert if headless else None)
         if results["illegal-move"] is invariants.ERROR:
             for slot in ("offset", "mode"):

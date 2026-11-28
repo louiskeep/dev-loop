@@ -53,5 +53,5 @@ def live_moves(headless: dict, kind: str) -> dict:
         for frm in table:
             table[frm] -= set(PLAN_BAD_PHASES)
         for frm in PLAN_BAD_PHASES:
-            table[frm] |= set(PLAN_EXITS)
+            table[frm] = set(PLAN_EXITS)  # not the inherited moves: only these exits
     return table

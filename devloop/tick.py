@@ -216,12 +216,13 @@ def _pass(project) -> str:
     cfg = projmod.load_project(project)
     state = store.read_json(_state_file(project))
     runs.collect(project)
+    # Scan first: reconciliation recreates a missing questions page, which would hide it.
+    _invariants(project, projmod.is_live(cfg))
     try:
         notes.reconcile_hold_questions(project)
-    except (notes.NotesError, store.StoreError, OSError):
+    except (notes.NotesError, store.StoreError, OSError, ValueError):
         pass  # a damaged questions page: leave it alone, the invariants report it
     slices.drain_pending_board(project)
-    _invariants(project, projmod.is_live(cfg))
     d = store.state_dir(project)
     if (d / "PAUSE").exists():
         status.write_status(project)

@@ -681,3 +681,139 @@ def test_live_state_copy_finds_todays_cases(proj, cfg_edit, monkeypatch):
     for name, res in found.items():
         assert res is not inv.ERROR, name
         assert sorted(res.fail) == fx["expected"].get(name, []), name
+
+
+# --- Codex round 1 --------------------------------------------------------------
+
+
+def test_missing_journal_does_not_crash_the_second_scan(proj):
+    assert not events_path(proj).exists()
+    scan(proj, github=False)
+    scan(proj, github=False, now=later(1))
+
+
+def test_unparseable_journal_line_is_a_finding(proj, mk_slice):
+    mk_slice(proj, "GATE")
+    scan(proj, github=False)
+    with open(events_path(proj), "a") as fh:
+        fh.write("{not json\n")
+    out = lines(proj, github=False, now=later(1))
+    assert "FAIL illegal-move events-unreadable" in out
+    assert "inv:illegal-move:events-unreadable" in open_problems(proj)
+
+
+def test_damaged_invariants_state_is_a_finding(proj, mk_slice):
+    mk_slice(proj, "GATE")
+    scan(proj, github=False)
+    (store.state_dir(proj) / "invariants-state.json").write_text("{broken")
+    out = lines(proj, github=False, now=later(1))
+    assert "FAIL illegal-move events-unreadable" in out
+
+
+def test_run_without_request_json_is_an_orphan(proj, cfg_edit):
+    cfg_edit(lambda c: c.update(mode="live"))
+    rd = store.run_dir(proj, "r9")
+    rd.mkdir(parents=True)
+    store.write_json(rd / "exit", {"code": 0, "reason": "exit"})
+    assert "FAIL orphaned-headless-run r9" in lines(proj, github=False)
+    (rd / "request.json").write_text("{bad")
+    assert "FAIL orphaned-headless-run r9" in lines(proj, github=False, now=later(1))
+
+
+def test_old_done_slice_is_still_read(proj, mk_slice, gh):
+    key = mk_slice(
+        proj,
+        "DONE",
+        pr=5,
+        head=HEAD,
+        last_moved_at=(T0 - datetime.timedelta(days=30)).isoformat(),
+    )
+    gh(graphql={"prs": {"5": gql(state="OPEN")}})
+    assert f"FAIL pr-state-mismatch {key}" in lines(proj)
+
+
+def test_many_done_prs_are_paged_not_dropped(proj, mk_slice, gh, gh_calls):
+    nums = range(1, 46)
+    for n in nums:
+        mk_slice(proj, "DONE", pr=n, head=HEAD)
+    gh(graphql={"prs": {str(n): gql(state="MERGED") for n in nums}})
+    out = lines(proj)
+    assert not any(x.startswith("FAIL") for x in out)
+    calls = [c for c in gh_calls() if c[:2] == ["api", "graphql"]]
+    assert len(calls) > 1
+    assert all(c[-1].count("pullRequest(number:") <= 25 for c in calls)
+
+
+def test_shipped_doc_outside_every_repo_reads_unchecked(
+    proj, cfg_edit, mk_slice, tmp_path
+):
+    cfg_edit(lambda c: c.update(shipped_doc=str(tmp_path / "elsewhere" / "S.md")))
+    key = mk_slice(proj, "DOCUMENT", pr=817)
+    notes.problem(
+        proj, f"inv:document-without-shipped-entry:{key}", impact="i", fix="f"
+    )
+    out = lines(proj, github=False)
+    assert "UNCHECKED document-without-shipped-entry" in out
+    assert f"inv:document-without-shipped-entry:{key}" in open_problems(proj)
+
+
+def test_graphql_node_without_commit_data_reads_unchecked(proj, mk_slice, gh):
+    key = mk_slice(proj, "GATE", pr=5, head=HEAD)
+    notes.problem(proj, f"inv:required-check-red:{key}", impact="i", fix="f")
+    node = gql()
+    node["commits"] = {"nodes": []}
+    gh(graphql={"prs": {"5": node}})
+    out = lines(proj)
+    assert "UNCHECKED required-check-red" in out
+    assert f"inv:required-check-red:{key}" in open_problems(proj)
+
+
+def test_pr_view_without_a_rollup_is_incomplete(monkeypatch):
+    repo = {"slug": "o/r", "path": "/nonexistent"}
+    doc = {"state": "OPEN", "headRefOid": HEAD, "mergeStateStatus": "BLOCKED"}
+    monkeypatch.setattr(probes, "_run", lambda *a, **k: (0, json.dumps(doc)))
+    assert probes._view_facts(repo, 5)["complete"] is False
+    doc["statusCheckRollup"] = []
+    assert probes._view_facts(repo, 5)["complete"] is True
+
+
+def test_tick_scans_before_reconcile_recreates_the_page(
+    proj, cfg_edit, mk_slice, capsys
+):
+    cfg_edit(lambda c: c.update(mode="live"))
+    mk_slice(proj, "HELD", hold_question="hold:ROW1--S1")
+    notes.questions_path(proj).unlink(missing_ok=True)
+    assert tick._pass(proj) == "live"
+    assert "UNCHECKED held-without-question" in capsys.readouterr().out
+
+
+def test_tick_survives_a_questions_page_that_is_not_utf8(
+    proj, cfg_edit, mk_slice, capsys
+):
+    cfg_edit(lambda c: c.update(mode="live"))
+    mk_slice(proj, "HELD", hold_question="hold:ROW1--S1")
+    path = notes.questions_path(proj)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff\xfe\x00bad")
+    assert tick._pass(proj) == "live"
+    assert "UNCHECKED held-without-question" in capsys.readouterr().out
+
+
+def test_damaged_slice_file_does_not_close_its_problem(proj, mk_slice):
+    mk_slice(proj, "GATE", pr=7)
+    b = mk_slice(proj, "GATE", pr=7)
+    scan(proj, github=False)
+    assert "inv:pr-shared:main-7" in open_problems(proj)
+    slices.slice_path(proj, b).write_text("{broken")
+    out = lines(proj, github=False, now=later(1))
+    assert "inv:pr-shared:main-7" in open_problems(proj)
+    assert "UNCHECKED pr-shared" in out
+
+
+def test_damaged_slice_file_does_not_close_its_per_slice_problem(proj, mk_slice):
+    key = mk_slice(proj, "HELD")  # an owner hold with no question: I11 fails
+    assert f"FAIL held-without-question {key}" in lines(proj, github=False)
+    slices.slice_path(proj, key).write_text("{broken")
+    out = lines(proj, github=False, now=later(1))
+    assert f"inv:held-without-question:{key}" in open_problems(proj)
+    assert "UNCHECKED held-without-question" in out

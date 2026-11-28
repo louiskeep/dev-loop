@@ -17,9 +17,6 @@ ERROR = "error"
 WHOLE = "*"
 SHIPPED_WINDOW = datetime.timedelta(hours=2)
 STALE_AFTER = datetime.timedelta(hours=12)
-# A DONE slice is read only for this long: it bounds the GitHub calls, and old rows
-# predate the shipped log.
-DONE_WINDOW = datetime.timedelta(hours=48)
 RED = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED")
 WORDS = ("owner", "question")
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
@@ -46,7 +43,11 @@ class Snapshot:
     lifts: dict = field(default_factory=dict)  # slice key -> answer lifts its hold
     moves: list = field(default_factory=list)  # slice-moved events since the offset
     prev_mode: str | None = None
-    runs: list = field(default_factory=list)  # {id, key, exited, closed, active}
+    runs: list = field(default_factory=list)  # {id, key|None, exited, closed, active}
+    moves_unreadable: bool = False  # the journal or its stored offset could not be read
+    unreadable: list = field(
+        default_factory=list
+    )  # stems of slice files that did not load
     shipped: object = None  # text of the shipped log, UNCHECKED, or None when not set
     merges: dict = field(default_factory=dict)  # the merge ledger
     ancestors: dict = field(default_factory=dict)  # (repo, branch) -> bool | UNCHECKED
@@ -83,12 +84,11 @@ def same_head(oid, head):
 
 
 def wants_pr(s, now):
-    """A slice whose PR the GitHub checks read: active, or DONE recently."""
+    """A slice whose PR the GitHub checks read: active or DONE. No age cutoff: an old
+    slice that fails must not drop out silently."""
     if s["pr"] is None:
         return False
-    if s["phase"] == "DONE":
-        return now - ts(s["last_moved_at"]) <= DONE_WINDOW
-    return s["phase"] in phases.ACTIVE_PHASES
+    return s["phase"] == "DONE" or s["phase"] in phases.ACTIVE_PHASES
 
 
 def _owner_hold(s):
@@ -128,8 +128,6 @@ def document_without_shipped_entry(snap):
     out = []
     for s in snap.slices:
         if s["pr"] is None or s["phase"] not in ("DOCUMENT", "DONE"):
-            continue
-        if s["phase"] == "DONE" and not wants_pr(s, snap.now):
             continue
         old = _merge_old_enough(snap, s)
         if old is None or old and snap.shipped is UNCHECKED:
@@ -221,10 +219,11 @@ def pr_state_mismatch(snap):
 
 def head_mismatch(snap):
     def decide(s, f):
-        stale = (
-            f["state"] == "OPEN" and s["head"] and not same_head(f["head"], s["head"])
-        )
-        return FAIL if stale else None
+        if f["state"] != "OPEN":
+            return None
+        if not s["head"]:
+            return UNCHECK  # nothing to compare the PR head with
+        return None if same_head(f["head"], s["head"]) else FAIL
 
     return _github(snap, decide)
 
@@ -258,6 +257,8 @@ def _legal(snap, mode, kind, frm, to):
 
 def illegal_move(snap):
     verdicts = {}
+    if snap.moves_unreadable:
+        verdicts["events-unreadable"] = FAIL
     for ev in snap.moves:
         key, frm, to = ev["key"], ev["from"], ev["to"]
         kind = phases.kind_for_key(key)
@@ -308,14 +309,17 @@ def stale_slice(snap):
         cutoff = snap.now - STALE_AFTER
         if ts(s["last_moved_at"]) >= cutoff:
             continue
-        busy = any(
-            r["key"] == s["key"]
-            and r["active"] is not None
-            and r["active"] >= cutoff.timestamp()
+        fresh = [
+            r
             for r in snap.runs
+            if r["active"] is not None and r["active"] >= cutoff.timestamp()
+        ]
+        if any(r["key"] == s["key"] for r in fresh):
+            continue
+        # A fresh run whose request is unreadable might be this slice's: do not call it stale.
+        out.append(
+            (s["key"], UNCHECK if any(r["key"] is None for r in fresh) else FAIL)
         )
-        if not busy:
-            out.append((s["key"], FAIL))
     return out
 
 
@@ -376,7 +380,7 @@ INVARIANTS = (
     Inv(
         "illegal-move",
         illegal_move,
-        "a slice moved in a way the table does not allow",
+        "a slice moved in a way the table does not allow, or the move journal was unreadable",
         "check the slice, then close this problem",
     ),
     Inv(
@@ -426,10 +430,13 @@ def run(snap) -> dict:
         except Exception:  # noqa: BLE001 - one broken check must not hide the rest
             out[entry.name] = ERROR
             continue
+        # A damaged slice file hid its slice from every check: its problems stay open, and
+        # a subject that cannot be named (a shared PR) is unchecked as a whole.
         out[entry.name] = Result(
             {s for s, k in pairs if k == FAIL},
-            {s for s, k in pairs if k == UNCHECK and s != WHOLE},
-            any(s == WHOLE for s, k in pairs),
+            {s for s, k in pairs if k == UNCHECK and s != WHOLE} | set(snap.unreadable),
+            any(s == WHOLE for s, k in pairs)
+            or (entry.name == "pr-shared" and bool(snap.unreadable)),
         )
     return out
 

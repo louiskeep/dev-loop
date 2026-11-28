@@ -274,7 +274,8 @@ def test_inv_head_mismatch_fires():
         sl("C--S1", "VERIFY", pr=3, head=None),
         prs={("engine", n): pr(head=HEAD) for n in (1, 2, 3)},
     )
-    assert run_check("head-mismatch", s) == [("A--S1", "fail")]
+    # a slice with no recorded head cannot be compared: unchecked, not pass
+    assert run_check("head-mismatch", s) == [("A--S1", "fail"), ("C--S1", "unchecked")]
 
 
 # --- I14 ------------------------------------------------------------------------
@@ -607,3 +608,67 @@ def test_state_modules_import_only_what_the_design_allows():
 @pytest.mark.parametrize("entry", inv.INVARIANTS, ids=lambda e: e.name)
 def test_each_invariant_has_text_for_its_problem(entry):
     assert entry.impact and entry.fix
+
+
+# --- Codex round 1 --------------------------------------------------------------
+
+
+def test_live_plan_slice_in_a_bad_phase_leaves_only_by_the_listed_exits():
+    table = phases.live_moves(TRANSITIONS, "plan")
+    for frm in phases.PLAN_BAD_PHASES:
+        assert table[frm] == set(phases.PLAN_EXITS)
+    s = snap(
+        mode="live", moves=[{"key": "X--plan", "from": "VERIFY", "to": "REMEDIATE"}]
+    )
+    s.prev_mode = "live"
+    assert run_check("illegal-move", s) == [("X--plan", "fail")]
+
+
+def test_unreadable_events_fail_i10_not_pass():
+    s = snap(moves_unreadable=True)
+    assert run_check("illegal-move", s) == [("events-unreadable", "fail")]
+
+
+def test_a_run_without_a_readable_request_is_still_an_orphan():
+    runs = [{"id": "r1", "key": None, "exited": True, "closed": False, "active": None}]
+    assert run_check("orphaned-headless-run", snap(mode="live", runs=runs)) == [
+        ("r1", "fail")
+    ]
+
+
+def test_stale_slice_reads_unchecked_when_an_unattributed_run_is_fresh():
+    old = sl("X--S1", "VERIFY", last_moved_at=ago(hours=20))
+    fresh = {
+        "id": "r1",
+        "key": None,
+        "exited": False,
+        "closed": False,
+        "active": NOW.timestamp() - 60,
+    }
+    assert run_check("stale-slice", snap(old, runs=[fresh])) == [("X--S1", "unchecked")]
+    assert run_check("stale-slice", snap(old)) == [("X--S1", "fail")]
+
+
+def test_an_old_done_slice_is_still_checked():
+    old = doc_slice("D--x", "DONE", 815, last_moved_at=ago(days=30))
+    s = snap(old, shipped="", prs={("engine", 815): pr("OPEN", head=HEAD)})
+    assert run_check("pr-state-mismatch", s) == [("D--x", "fail")]
+    merged = snap(
+        old,
+        shipped="",
+        prs={("engine", 815): pr("MERGED", merged_at=ago(days=30))},
+    )
+    assert run_check(NAME, merged) == [("D--x", "fail")]
+
+
+def test_open_pr_with_no_slice_head_reads_unchecked():
+    s = snap(sl("X--S1", "GATE", pr=5), prs={("engine", 5): pr("OPEN")})
+    assert run_check("head-mismatch", s) == [("X--S1", "unchecked")]
+
+
+def test_unreadable_slices_make_every_result_unchecked_for_them():
+    s = snap(sl("X--S1", "GATE", pr=5), unreadable=["Y--S1"])
+    out = inv.run(s)
+    for res in out.values():
+        assert "Y--S1" in res.unchecked
+    assert out["pr-shared"].whole

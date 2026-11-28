@@ -809,6 +809,39 @@ mutate "I4 matches a key prefix instead of the full key" $INV \
             )' \
   '            key = next((k for k in snap.questions if k.startswith(token.split("--")[0])), None)' \
   $TI::test_waiting_on_names_one_full_key_not_its_sibling
+mutate "live plan bad phase keeps inherited moves" devloop/state/phases.py \
+  '            table[frm] = set(PLAN_EXITS)' '            table[frm] |= set(PLAN_EXITS)' \
+  $TI::test_live_plan_slice_in_a_bad_phase_leaves_only_by_the_listed_exits
+mutate "unreadable journal line is skipped" devloop/state/probes.py \
+  '            lost = True
+            continue
+        if not isinstance' '            continue
+        if not isinstance' \
+  $TP::test_unparseable_journal_line_is_a_finding
+mutate "a run without request.json is dropped" devloop/state/probes.py \
+  '            req = {}  # the run still exists' '            continue  # the run still exists' \
+  $TP::test_run_without_request_json_is_an_orphan
+mutate "done slices expire again" $INV \
+  '    return s["phase"] == "DONE" or s["phase"] in phases.ACTIVE_PHASES' \
+  '    return s["phase"] in phases.ACTIVE_PHASES' \
+  $TP::test_old_done_slice_is_still_read
+mutate "unconfigured and unreadable shipped_doc look the same" devloop/check.py \
+  '    return (None, None)' '    return None' \
+  $TP::test_shipped_doc_outside_every_repo_reads_unchecked
+mutate "a GraphQL node without a commit counts as complete" devloop/state/probes.py \
+  'checks, complete = [], bool(commit.get("oid"))' 'checks, complete = [], True' \
+  $TP::test_graphql_node_without_commit_data_reads_unchecked
+mutate "the tick reconciles before it scans" devloop/tick.py \
+  '    _invariants(project, projmod.is_live(cfg))
+    try:
+        notes.reconcile_hold_questions(project)' '    notes.reconcile_hold_questions(project)
+    _invariants(project, projmod.is_live(cfg))
+    try:
+        pass' \
+  $TP::test_tick_scans_before_reconcile_recreates_the_page
+mutate "damaged slice files are not reported" devloop/state/invariants.py \
+  ' | set(snap.unreadable),' ',' \
+  $TP::test_damaged_slice_file_does_not_close_its_per_slice_problem
 mutate "the firing-test guard loses a test" $TI \
   'def test_inv_pr_shared_fires():' 'def pr_shared_fires_gone():' $TI::test_every_invariant_has_a_firing_test
 
