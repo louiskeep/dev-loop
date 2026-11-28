@@ -178,7 +178,10 @@ def count_section(text, section) -> tuple:
         if m:
             inside, col = m.group(1) == section, None
             continue
-        if not inside or not line.startswith("|"):
+        if not line.startswith("|"):
+            col = None  # a new table finds its own State column
+            continue
+        if not inside:
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if set(cells[0]) <= set("-: "):
@@ -214,16 +217,30 @@ def goal(cfg):
     at `ref` (default origin/main) so a stale checkout cannot skew the count. None when
     the project names no goal. Cached by the ref's commit."""
     g = cfg.get("goal")
-    if not g:
+    if g is None:
         return None
-    repo = g.get("repo") or Path(cfg["roadmap"]["path"]).parents[1]
+    if not (
+        isinstance(g, dict)
+        and isinstance(g.get("title"), str)
+        and isinstance(g.get("section"), str)
+    ):
+        raise ValueError("goal needs title and section")  # noqa: TRY004 - view reads ValueError as a damaged source
+    repo = g.get("repo")
+    if not repo:
+        path = (cfg.get("roadmap") or {}).get("path")
+        parents = Path(path).parents if isinstance(path, str) else ()
+        if len(parents) < 2:
+            raise ValueError("goal needs a repo or a roadmap path two folders deep")
+        repo = parents[1]
     ref = g.get("ref", "origin/main")
     groups = g.get("groups", "docs/roadmap/groups")
     sha = _git(repo, "rev-parse", ref).strip()
     key = (str(repo), sha, groups, g["section"])
     if key not in _goal_cache:
         left = total = 0
-        for name in _git(repo, "ls-tree", "--name-only", f"{sha}:{groups}").split():
+        # -z: names are NUL-separated, so a name with a space stays one name.
+        names = _git(repo, "ls-tree", "-z", "--name-only", f"{sha}:{groups}")
+        for name in names.split("\0"):
             if name.endswith(".md"):
                 text = _git(repo, "show", f"{sha}:{groups}/{name}")[:MAX_BYTES]
                 a, b = count_section(text, g["section"])
@@ -236,11 +253,11 @@ def goal(cfg):
 
 # --- slice plans ---------------------------------------------------------------------
 
-_GOAL = re.compile(r"^\W*(?:goal|summary)\W*:\s*(.+)$", re.I)
-_WHY = re.compile(r"^\W*(?:why|intent|motivation)\W*:\s*(.+)$", re.I)
+_GOAL = re.compile(r"^\W*(?:goal|summary)\W*:\s*(.+)$", re.IGNORECASE)
+_WHY = re.compile(r"^\W*(?:why|intent|motivation)\W*:\s*(.+)$", re.IGNORECASE)
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
-_PROBLEM = re.compile(r"\bproblem\b", re.I)
-_SKIP_SECTION = re.compile(r"revision|changes|review record|deviations", re.I)
+_PROBLEM = re.compile(r"\bproblem\b", re.IGNORECASE)
+_SKIP_SECTION = re.compile(r"revision|changes|review record|deviations", re.IGNORECASE)
 _SKIP_LINE = ("Code head", "Status:", "Revision")
 _KEYISH = re.compile(r"[0-9][0-9A-Za-z.-]*|[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+|\([^)]*\)")
 

@@ -422,7 +422,7 @@ def _when(value):
         t = datetime.datetime.fromisoformat(value)
     except (TypeError, ValueError):
         return None
-    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+    return t if t.tzinfo else t.replace(tzinfo=datetime.UTC)
 
 
 def _age(value, now) -> float:
@@ -561,9 +561,7 @@ def _last_activity(ctx, s):
     ]
     try:
         mtime = slices.slice_path(ctx.project, s["key"]).stat().st_mtime
-        times.append(
-            datetime.datetime.fromtimestamp(mtime, datetime.timezone.utc).isoformat()
-        )
+        times.append(datetime.datetime.fromtimestamp(mtime, datetime.UTC).isoformat())
     except OSError:
         pass
     parsed = [(_when(t), t) for t in times if t and _when(t)]
@@ -1186,9 +1184,7 @@ def _tick_facts(ctx):
     d = store.state_path(ctx.project)
     try:
         mtime = (d / "STATUS.md").stat().st_mtime
-        last_pass = datetime.datetime.fromtimestamp(
-            mtime, datetime.timezone.utc
-        ).isoformat()
+        last_pass = datetime.datetime.fromtimestamp(mtime, datetime.UTC).isoformat()
     except OSError:
         last_pass = None
     state = _try(
@@ -1219,7 +1215,7 @@ def _memory(ctx):
 
 def build_view(project, proc="/proc", now=None, cache=None) -> dict:
     """The sealed view for one project. Raises ViewError when it breaks its schema."""
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+    now = now or datetime.datetime.now(datetime.UTC)
     cache = cache or transcript.Cache()
     cfg = projmod.load_project(project)
     ctx = _Ctx(project, cfg, now, proc)
@@ -1287,7 +1283,9 @@ def build_view(project, proc="/proc", now=None, cache=None) -> dict:
     view["kpi"] = live.kpi(ctx, view, states, now_s)
     g = _try(lambda: roadmap.goal(ctx.cfg), ctx.bad, "roadmap-goal", None) or {}
     view["kpi"].update(
-        goal_title=g.get("title"), goal_left=g.get("left"), goal_total=g.get("total")
+        goal_title=_plain_line(g.get("title"), roadmap.TITLE_LIMIT),
+        goal_left=g.get("left"),
+        goal_total=g.get("total"),
     )
     view["sources"] = _sources(ctx)  # last: every reader above may add a damaged name
     sealed = _seal(view, VIEW_SCHEMA, _labels(cfg))
