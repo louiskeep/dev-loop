@@ -224,7 +224,7 @@ def goal(cfg):
         and isinstance(g.get("title"), str)
         and isinstance(g.get("section"), str)
     ):
-        raise ValueError("goal needs title and section")
+        raise ValueError("goal needs title and section")  # noqa: TRY004 - view reads ValueError as a damaged source
     repo = g.get("repo")
     if not repo:
         path = (cfg.get("roadmap") or {}).get("path")

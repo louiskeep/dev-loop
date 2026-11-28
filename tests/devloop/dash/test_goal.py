@@ -78,12 +78,12 @@ def test_bad_ref_raises_oserror(tmp_path):
 
 # --- DASH-GOAL: bugs B1 to B4 --------------------------------------------------------
 
-import json  # noqa: E402
+import json
 
-import pytest  # noqa: E402
-from dash_fixture import call  # noqa: E402
+import pytest
+from dash_fixture import call
 
-from devloop.dash import view, words  # noqa: E402
+from devloop.dash import view, words
 
 
 def _goal_cfg(r, **goal):
