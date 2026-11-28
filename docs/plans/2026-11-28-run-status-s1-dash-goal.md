@@ -1,6 +1,6 @@
 ---
 Status: plan
-updated: 2026-11-28 (revision 2, after Codex round 1)
+updated: 2026-11-28 (revision 3, after Codex round 2)
 ---
 
 # RUN-STATUS S1 and DASH-GOAL: build plan
@@ -104,9 +104,11 @@ dashboard panel: open `inv:` problems already show in the dashboard problems lis
      `<label> #<pr>` (case-insensitive, word bounded; label is the repo name, so
      `engine #817`, `cli #415`). Merge evidence comes from the merge ledger
      (`board.merge_records`, `merges.json`, keyed by repo, PR and head, written once by
-     `board.record_merge`): a record with the slice key and the slice `pr` confirms the
-     merge, and its `at` is the merge time. With no ledger record, the GitHub PR facts
-     from I6 decide: `merged` true gives `mergedAt` as the merge time. With neither, or an
+     `board.record_merge`) and the GitHub PR facts from I6. The merge age is decided
+     in this order: GitHub `merged` true with `mergedAt` gives the merge time; else a
+     ledger record with the slice key and the slice `pr` whose `at` is older than 2 h
+     proves the merge is at least that old (the ledger `at` is the local recording time,
+     never earlier than the merge); else, with a newer ledger record, no record, or an
      open PR, I2 reports `unchecked` for that slice, never fail. Phase moves and
      `merged` events are not used. The shipped doc
      path is `shipped_doc` made relative to the repo that contains it. No `shipped_doc`
@@ -172,18 +174,24 @@ dashboard panel: open `inv:` problems already show in the dashboard problems lis
 6. **Runner.** `check.run_invariants` holds `store.locked(invariants-state.json)` for
    the whole scan: snapshot, checks, recording, then the state write. So a manual run
    and a tick never overlap, and an older scan cannot finish after a newer one.
-   `invariants.run(snapshot)` runs every enabled check and returns, per check, one of
-   "decided" with its fail subjects, "unchecked", or "error". A check that raises gives
+   `invariants.run(snapshot)` runs every enabled check and returns, per check, either
+   "error" or a result that carries two sets: fail subjects and unchecked subjects (a
+   whole-check `unchecked`, such as `gh` down, is the unchecked marker for every
+   subject). A check that raises gives
    "error": it prints `FAIL invariant-error <name>`, upserts
    `inv:invariant-error:<name>`, and leaves every open problem of that check as it is.
-   Recording, in order: upsert `inv:<name>:<subject>` for each fail; for a "decided"
-   check only, close its open problems whose subject did not fail (never for I10);
-   leave the problems of "unchecked" and "error" checks open; close
-   `inv:invariant-error:<name>` once that check decides again. Only after every
-   problem write has returned does the scan write the new event offset, mode, stamps,
-   cache and the `unchecked` names to `invariants-state.json`. If recording raises, the
-   old offset stays, and the next scan reads the same events again (problem upserts
-   are idempotent).
+   Recording, in order: read the set of open `inv:` problems once at the start; upsert
+   `inv:<name>:<subject>` for each fail; close an open problem of a non-error check
+   only when its subject is in neither the fail set nor the unchecked set, and the
+   check was not wholly unchecked (never for I10); leave the problems of "error"
+   checks open; close `inv:invariant-error:<name>` once that check returns a result
+   again. An I10 finding whose problem is already open is not upserted again, so a
+   replayed event does not add a sighting. The headless first-sighting alert fires for
+   a problem that was not open at the start of the scan (not on `count == 1`). Only
+   after every problem write has returned does the scan write the new event offset,
+   mode, stamps, cache and the unchecked names to `invariants-state.json`. If recording
+   raises, or I10 returns "error", the old offset and its mode stay, and the next scan
+   reads the same events again.
 7. **Command.** `devloop-state <p> invariants [--json] [--no-github]`. Prints
    `FAIL <name> <subject>` and `UNCHECKED <name>` lines (subjects are keys, run ids and
    `repo-pr` only). `--json` prints the same results as a list. Exit 3 when any check
@@ -193,7 +201,8 @@ dashboard panel: open `inv:` problems already show in the dashboard problems lis
    PAUSE check, so it runs in every mode: call `check.run_invariants` and print the
    lines to stdout. The existing `notes.reconcile_hold_questions` call before it reads
    the questions page and today ends the tick on a damaged page. `_pass` now catches
-   `notes.NotesError` and `OSError` from that call only, writes nothing to the page,
+   `notes.NotesError`, `store.StoreError` (an unmatched page marker) and `OSError` from
+   that call only, writes nothing to the page,
    and goes on; the invariant scan then finds the page unreadable and reports I4 and
    I11 `unchecked`. A failure of the whole step prints `FAIL invariant-error runner`
    and the tick goes on. In headless mode, a problem seen for the first time
@@ -214,7 +223,8 @@ dashboard panel: open `inv:` problems already show in the dashboard problems lis
 | `git fetch` fails for a repo | I2 and I5 for that repo read `unchecked` |
 | Questions page missing or unreadable | `reconcile_hold_questions` failure is caught in `_pass`; the page is not written; I4 and I11 read `unchecked`; the other checks run |
 | One check raises | `FAIL invariant-error <name>`; that check's open problems stay open; the other checks run |
-| Recording a problem raises | The event offset is not advanced; the next scan sees the same events |
+| Recording a problem raises, or I10 raises | The event offset and its mode are not advanced; the next scan sees the same events, and an I10 finding already open is not counted twice |
+| One PR of a repo is red and another cannot be read | The red one fails; the unreadable one is unchecked and its open problem stays open |
 | A slice has no merge ledger record and GitHub is unavailable | I2 reads `unchecked` for that slice |
 | The whole invariant step raises inside the tick | `FAIL invariant-error runner`; the rest of the tick runs as before |
 | No `required_checks` or `gate_status` for a repo | I14 still uses GitHub `isRequired` and BLOCKED |
@@ -248,8 +258,10 @@ Git fixtures use `tests/devloop/gitfix.py`.
 | `test_github_failure_reads_unchecked_not_pass` | Both GitHub paths failing gives `UNCHECKED` for I6, I7, I14, and keeps their open problems open |
 | `test_fetch_failure_reads_unchecked` | A failed fetch gives `unchecked` for I2 and I5 |
 | `test_check_exception_does_not_stop_others` | A check that raises prints `FAIL invariant-error <name>`, the other checks still report, and an open problem of the raising check, seeded before the scan, is still open after it |
-| `test_record_failure_keeps_event_offset` | When a problem write raises during recording, the offset in `invariants-state.json` is unchanged, and a retry scan reports the same I10 finding |
-| `test_tick_survives_damaged_questions_page` | `tick._pass` with a held slice and a malformed questions page finishes, leaves the page bytes unchanged, reports I4 and I11 `unchecked`, and I16 still fires |
+| `test_record_failure_keeps_event_offset` | When a problem write raises during recording (including after `problems.json` is saved and before its Markdown render), the offset in `invariants-state.json` is unchanged, a retry scan reports the same I10 finding, its count is 1, and the headless alert fires once |
+| `test_i10_error_keeps_offset_and_mode` | When I10 raises on a batch, the stored offset and mode are unchanged, and a retry with the fault removed reports an illegal move from that batch |
+| `test_mixed_fail_and_unchecked_in_one_check` | In one scan, I14 fails for a red PR and reads unchecked for a PR with a missing page of contexts: the red one is recorded, and a seeded open problem for the unreadable one stays open |
+| `test_tick_survives_damaged_questions_page` | In live mode, `tick._pass` with a held slice and a questions page with an unmatched marker finishes, leaves the page bytes unchanged, reports I4 and I11 `unchecked`, and I16 still fires |
 | `test_problem_closes_when_invariant_passes` | A fixed I16 pair closes `inv:pr-shared:engine-828` on the next run |
 | `test_invariants_cli_exit_codes` | Exit 3 with `FAIL` lines on a failure, exit 0 on a clean store, `--json` has the same results |
 | `test_tick_runs_invariants_in_live_mode` | A live-mode tick prints the `FAIL` lines and writes the STATUS.md "Invariants" section, and a check error does not fail the tick |
@@ -548,4 +560,10 @@ Line citations are to origin/main `dc1e0b3`.
   replay of the 100 old moves with their recorded mode waits for S2's event fields.
 - **V2-LOG C. I2 labels.** I2 matches the repo name (`engine #N`, `cli #N`). A repo whose
   shipped-log label differs from its config name needs a `label` key.
+- **V2-LOG D. Headless snapshot on a damaged questions page.** In headless mode,
+  `snapshot.build` reads the page again after the invariants run and can still end the
+  tick. The invariants have already run and printed by then, so S1's guarantee holds.
+  The headless read boundary is a separate fix (Codex round 2).
+- **V2-LOG E. I12 run startup.** Add the dispatch `started_at` to the I12 activity
+  times, so a run that has not opened `out/log` yet counts as activity (Codex round 2).
 - Design V2-LOG 2 (I5 on VERIFY) and 3 (fixture rebuild script) stay open.
