@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import notes, runs, slices, snapshot, status, store
+from . import check, notes, runs, slices, snapshot, status, store
 from . import project as projmod
 from .caps import detect_cap, utc_now
 
@@ -192,13 +192,32 @@ def _run_model(project, cfg, md) -> str:
     return "model"
 
 
+def _invariants(project, live):
+    """Print the invariant findings. Headless mode also alerts on a first sighting."""
+    try:
+        scan = check.run_invariants(
+            project,
+            headless=not live,
+            alert=lambda reason, text: _alert(project, reason, text),
+        )
+    except Exception:  # noqa: BLE001 - the tick goes on; no message text is printed
+        print("FAIL invariant-error runner")
+        return
+    for line in scan.lines:
+        print(line)
+
+
 def _pass(project) -> str:
     """One tick pass. Returns the outcome word for the post."""
     cfg = projmod.load_project(project)
     state = store.read_json(_state_file(project))
     runs.collect(project)
-    notes.reconcile_hold_questions(project)
+    try:
+        notes.reconcile_hold_questions(project)
+    except (notes.NotesError, store.StoreError, OSError):
+        pass  # a damaged questions page: leave it alone, the invariants report it
     slices.drain_pending_board(project)
+    _invariants(project, projmod.is_live(cfg))
     d = store.state_dir(project)
     if (d / "PAUSE").exists():
         status.write_status(project)

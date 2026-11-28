@@ -1,14 +1,17 @@
 """`devloop-state PROJECT check`: everything a first tick needs, checked before it runs."""
 
+import datetime
 import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
-from . import evidence, slices
+from . import board, evidence, merge, notes, slices, store
 from . import project as projmod
 from .dash.lifecycle import dash_status
+from .state import invariants, probes
 
 
 def _tool(name, where):
@@ -177,3 +180,133 @@ def run_checks(project) -> list:
     where = f"running at {url}" if state == "running" else f"not running (port {port})"
     out.append((True, f"dash: {where}"))
     return out
+
+
+# --- invariants -----------------------------------------------------------------
+
+
+class Scan(NamedTuple):
+    lines: list
+    results: dict
+
+
+def _questions(project):
+    """What the checks read of each question, or None when the page is missing or unreadable."""
+    path = notes.questions_path(project)
+    if not path.is_file():
+        return None
+    try:
+        qs = notes.load_questions(path)[1]
+    except (notes.NotesError, store.StoreError, OSError, ValueError):
+        return None
+    return {
+        k: {
+            "answered": bool(q["answer"] or q["decision"] or q["applied"]),
+            "accepted": notes._accepted(q),
+        }
+        for k, q in qs.items()
+    }
+
+
+def _repos(cfg):
+    found = {}
+    for r in cfg["repos"]:
+        repo_cfg, rules, base = merge.repo_settings(cfg, r["name"])
+        named = [
+            *rules.get("required_checks", []),
+            *filter(None, [rules.get("gate_status")]),
+        ]
+        found[r["name"]] = {
+            "path": repo_cfg["path"],
+            "slug": repo_cfg.get("slug"),
+            "base": base,
+            "required": frozenset(named),
+        }
+    return found
+
+
+def _shipped(cfg):
+    doc = cfg.get("shipped_doc")
+    for r in cfg["repos"]:
+        try:
+            return r["name"], str(Path(doc).relative_to(r["path"]))
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _sources(project, cfg) -> probes.Sources:
+    all_slices = slices.load_all(project)[0]
+    qs = _questions(project)
+    lifts = {}
+    for s in all_slices:
+        q = (qs or {}).get(s["hold_question"] or "")
+        if q and q["accepted"] is not None:
+            lifts[s["key"]] = notes._lifts_hold(s, s["hold_question"], q["accepted"])
+    return probes.Sources(
+        mode="live" if projmod.is_live(cfg) else "headless",
+        slices=all_slices,
+        transitions=slices.TRANSITIONS,
+        questions=qs,
+        lifts=lifts,
+        merges=board.merge_records(project),
+        repos=_repos(cfg),
+        shipped=_shipped(cfg),
+    )
+
+
+class _Sink:
+    """The `inv:` problems, written through notes so STATUS.md and the dashboard see them."""
+
+    def __init__(self, project):
+        self.project = project
+
+    def open_keys(self):
+        table = store.read_json(store.state_dir(self.project) / "problems.json")
+        return {
+            k
+            for k, e in table.get("problems", {}).items()
+            if k.startswith("inv:") and e.get("open")
+        }
+
+    def upsert(self, key, impact, fix):
+        notes.problem(self.project, key, impact=impact, fix=fix)
+
+    def close(self, key):
+        notes.problem_close(self.project, key)
+
+
+def run_invariants(
+    project, *, github=True, now=None, alert=None, headless=False
+) -> Scan:
+    """One scan of the S1 invariants. The only entry for the tick and `devloop-state invariants`.
+
+    The lock covers the whole scan, so a manual run and a tick never overlap. The event offset
+    and the probe caches are written last: a scan that fails while recording reads the same
+    events again on the next run.
+    """
+    now = now or datetime.datetime.now(datetime.UTC)
+    cfg = projmod.load_project(project)
+    path = store.state_dir(project) / "invariants-state.json"
+    with store.locked(path):
+        try:
+            state = store.read_json(path)
+        except store.StoreError:
+            state = {}
+        snap, nxt = probes.build_snapshot(
+            project, _sources(project, cfg), state, github=github, now=now
+        )
+        results = invariants.run(snap)
+        invariants.record(results, _Sink(project), alert if headless else None)
+        if results["illegal-move"] is invariants.ERROR:
+            for slot in ("offset", "mode"):
+                nxt.pop(slot, None)
+                if slot in state:
+                    nxt[slot] = state[slot]
+        nxt["unchecked"] = sorted(
+            n
+            for n, r in results.items()
+            if r is not invariants.ERROR and (r.unchecked or r.whole)
+        )
+        store.write_json(path, nxt)
+    return Scan(invariants.render_lines(results), results)

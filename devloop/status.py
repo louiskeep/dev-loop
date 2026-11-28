@@ -108,6 +108,26 @@ def _next_item(project) -> str:
     return f"{s['row']} {s['slice']} in {s['phase']}"
 
 
+def _invariant_lines(project) -> list:
+    d = store.state_dir(project)
+    open_keys = [
+        k
+        for k, e in store.read_json(d / "problems.json").get("problems", {}).items()
+        if e.get("open") and k.startswith("inv:")
+    ]
+    lines = []
+    for key in sorted(open_keys):
+        name, _, subject = key[len("inv:") :].partition(":")
+        lines.append(f"- {name} {subject}")
+    try:
+        unchecked = store.read_json(d / "invariants-state.json").get("unchecked")
+    except store.StoreError:
+        unchecked = None
+    if unchecked:
+        lines.append(f"- unchecked: {', '.join(unchecked)}")
+    return lines or ["- none"]
+
+
 def render_status(project) -> str:
     c = counts(project)
     all_slices = slices.list_slices(project)
@@ -158,6 +178,7 @@ def render_status(project) -> str:
     ]
     lines += ["", "## Lessons ready for the defect catalog"]
     lines += [f"- {k}" for k in cand] or ["- none"]
+    lines += ["", "## Invariants"] + _invariant_lines(project)
     # Per line, because scrub flattens whitespace.
     return "\n".join(scrub(line, 200) for line in lines) + "\n"
 
