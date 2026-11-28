@@ -64,11 +64,6 @@ def _memory_body(v):
         f"{r._gb(m['reserved_mb'])} reserved for recent starts, floor {r._gb(m['floor_mb'])}.</p>"
         f"{r._memory_bar(m)}"
     )
-    workers = "".join(
-        f"<tr><td>{e(w['role'])}</td><td><code>{e(w['slice'])}</code></td>"
-        f'<td class="num">{w["rss_mb"]} MB</td></tr>'
-        for w in m["workers"]
-    )
     top = "".join(
         f'<tr><td><code>{e(t["name"])}</code></td><td class="num">{t["rss_mb"]} MB</td></tr>'
         for t in m["top"]
@@ -77,12 +72,9 @@ def _memory_body(v):
         f"<li>{e(h['name'])} {r._gb(h['available_mb'])} free</li>" for h in m["hosts"]
     )
     return (
+        # No Workers list: live-mode workers are subagents inside the session, which the process
+        # scan cannot see, so the list always read "No worker is running" (owner 2026-11-28).
         f"<h3>Memory</h3>{head}"
-        + (
-            f'<h3>Workers</h3><table class="mini"><tbody>{workers}</tbody></table>'
-            if workers
-            else '<p class="empty">No worker is running.</p>'
-        )
         + (
             f'<h3>Largest other processes</h3><table class="mini"><tbody>{top}</tbody></table>'
             if top

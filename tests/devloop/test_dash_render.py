@@ -127,6 +127,18 @@ def test_memory_panel_words(proj, dash, tmp_path):
     assert "Low" in page and "headroom" in page and "reserved for recent starts" in page
 
 
+def test_memory_panel_lists_no_workers(proj, dash, tmp_path):
+    # Live mode runs workers as subagents inside the session, which the process scan cannot see,
+    # so a Workers list would always read "No worker is running" (owner 2026-11-28).
+    from test_dash_view import make_proc
+
+    root = tmp_path / "proc"
+    make_proc(root, avail_kb=2 * 1024 * 1024)
+    page = render.render_page(view.build_view(proj, proc=str(root)))
+    assert "No worker is running" not in page and "<h3>Workers</h3>" not in page
+    assert "headroom" in page
+
+
 TAGS = (
     "read",
     "edit",
