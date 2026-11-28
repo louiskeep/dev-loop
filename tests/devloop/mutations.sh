@@ -762,6 +762,56 @@ mutate "the installer reads project configs by its own walk" devloop/install.py 
   '    repos, unreadable = project.configured_repos()' \
   '    repos, unreadable = [], []' tests/devloop/test_configured_repos.py
 
+# RUN-STATUS--S1: the read-only invariants
+INV=devloop/state/invariants.py
+TI=tests/devloop/test_invariants.py
+TP=tests/devloop/test_invariant_probes.py
+mutate "I5 returns no failures" $INV \
+  '        elif not behind:
+            out.append((s["key"], FAIL))' \
+  '        elif False:
+            out.append((s["key"], FAIL))' $TI::test_inv_gate_branch_lacks_main_fires
+mutate "the GitHub error path returns pass" $INV \
+  '    if not snap.github:
+        return [(WHOLE, UNCHECK)]' \
+  '    if not snap.github:
+        return []' $TI::test_github_unavailable_reads_unchecked_for_gh_checks $TP::test_github_failure_reads_unchecked_not_pass
+mutate "I14 ignores isRequired" $INV \
+  'if any(c["required"] or c["name"] in named for c in reds):' \
+  'if any(c["name"] in named for c in reds):' $TI::test_inv_required_check_red_fires
+mutate "I14 ignores BLOCKED" $INV \
+  'if f["merge_state"] == "BLOCKED" and reds:' 'if False and reds:' $TI::test_inv_required_check_red_fires
+mutate "I14 treats every red optional check as required" $INV \
+  'if any(c["required"] or c["name"] in named for c in reds):' 'if reds:' \
+  $TI::test_inv_required_check_red_ignores_optional
+mutate "I15 treats rejected as not applied" $INV \
+  'FINAL_MARKERS = ("applied", "rejected", "released", "discarded")' \
+  'FINAL_MARKERS = ("applied", "released", "discarded")' $TP::test_inv_orphaned_headless_run_from_run_dirs
+mutate "I10 closes its problem on a clean tick" $INV \
+  'if not isinstance(res, Result) or name == "illegal-move" or res.whole:' \
+  'if not isinstance(res, Result) or res.whole:' $TP::test_inv_illegal_move_from_the_journal_and_it_stays_open
+mutate "the event offset is written before recording" devloop/check.py \
+  '        results = invariants.run(snap)
+' '        results = invariants.run(snap)
+        store.write_json(path, nxt)
+' $TP::test_record_failure_keeps_event_offset
+mutate "a raising check's problems are closed" $INV \
+  '        res = out.get(name)
+' '        res = out.get(name)
+        if res is ERROR:
+            sink.close(key)
+' $TP::test_check_exception_does_not_stop_others
+mutate "I4 matches a key prefix instead of the full key" $INV \
+  '            key = (
+                token
+                if token in snap.questions
+                else (near[0] if len(near) == 1 else None)
+            )' \
+  '            key = next((k for k in snap.questions if k.startswith(token.split("--")[0])), None)' \
+  $TI::test_waiting_on_names_one_full_key_not_its_sibling
+mutate "the firing-test guard loses a test" $TI \
+  'def test_inv_pr_shared_fires():' 'def pr_shared_fires_gone():' $TI::test_every_invariant_has_a_firing_test
+
 echo
 echo "killed: $killed  survived: $survived  stale: $stale  red-base: $redbase"
 [ "$survived" -eq 0 ] && [ "$stale" -eq 0 ] && [ "$redbase" -eq 0 ]

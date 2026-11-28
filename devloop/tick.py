@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import check, notes, runs, slices, snapshot, status, store
+from . import notes, runs, slices, snapshot, status, store
 from . import project as projmod
 from .caps import detect_cap, utc_now
 
@@ -194,6 +194,10 @@ def _run_model(project, cfg, md) -> str:
 
 def _invariants(project, live):
     """Print the invariant findings. Headless mode also alerts on a first sighting."""
+    from . import (
+        check,  # late: check imports dash.lifecycle, and dash.actions imports tick
+    )
+
     try:
         scan = check.run_invariants(
             project,

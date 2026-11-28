@@ -4,12 +4,14 @@ import datetime
 import json
 import os
 import time
+from pathlib import Path
 
 import gitfix
 import pytest
 
 from devloop import board, check, notes, slices, state_cli, status, store, tick
 from devloop.state import invariants as inv
+from devloop.state import probes
 
 HEAD = "a" * 40
 T0 = datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.UTC)
@@ -589,3 +591,93 @@ def test_status_section_is_none_without_findings(proj):
     check.run_invariants(proj, github=False, now=T0)
     text = status.render_status(proj)
     assert text.rstrip().endswith("## Invariants\n- none")
+
+
+# --- the 2026-11-27 state -------------------------------------------------------
+
+GOLDEN = Path(__file__).parent / "fixtures" / "run_status_2026_11_27" / "state.json"
+
+
+def test_live_state_copy_finds_todays_cases(proj, cfg_edit, monkeypatch):
+    """Slice keys, phases, PR numbers and run ids come from the live state of that day.
+    Free text is synthetic. GitHub and git answers are fixed in the fixture."""
+    fx = json.loads(GOLDEN.read_text())
+    cfg_edit(
+        lambda c: c.update(
+            mode="live",
+            repos=[
+                {
+                    "name": n,
+                    "path": f"/nonexistent/{n}",
+                    "slug": f"o/{n}",
+                    "base": "main",
+                }
+                for n in ("cli", "engine")
+            ],
+        )
+    )
+    for row in fx["slices"]:
+        r, sid = row["key"].split("--", 1)
+        s = slices.new_slice(proj, r, sid, repo=row["repo"])
+        s.update({k: v for k, v in row.items() if k != "key"})
+        slices._save(proj, s)
+    for run in fx["runs"]:
+        rd = store.run_dir(proj, run["id"])
+        store.out_dir(rd).mkdir(parents=True)
+        store.write_json(
+            rd / "request.json", {"row": run["row"], "slice": run["slice"]}
+        )
+        store.write_json(rd / "exit", {"code": 0, "reason": "exit"})
+    page = "\n".join(
+        f"### {q['key']}\n- Question: synthetic\n- Options: approve | keep-held\n"
+        + (
+            f"- Answer: {q['answer']}\n- Applied: {q['applied']}\n"
+            if q["answer"]
+            else ""
+        )
+        for q in fx["questions"]
+    )
+    path = notes.questions_path(proj)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{notes.BLOCK_START}\n{page}\n{notes.BLOCK_END}\n")
+    for ev in fx["events"]:
+        store.append_event(
+            proj, ev["kind"], **{k: v for k, v in ev.items() if k != "kind"}
+        )
+    store.write_json(
+        store.state_dir(proj) / "invariants-state.json", {"offset": 0, "mode": "live"}
+    )
+    git, hub = fx["synthetic_git"], fx["synthetic_github"]
+    monkeypatch.setattr(
+        probes,
+        "_git_facts",
+        lambda src, state, now: (
+            {("engine", "feat/date-shift-typed-s1b1"): False},
+            git["shipped"],
+        ),
+    )
+    monkeypatch.setattr(
+        probes,
+        "_github_facts",
+        lambda src, state, now: (
+            {
+                (k.split("#")[0], int(k.split("#")[1])): {
+                    "merged_at": None,
+                    **f,
+                    "head": f["head"] or "x" * 40,
+                    "complete": True,
+                    "checks": [
+                        {"name": n, "state": st, "required": rq}
+                        for n, st, rq in f["checks"]
+                    ],
+                }
+                for k, f in hub.items()
+            },
+            True,
+        ),
+    )
+    now = datetime.datetime.fromisoformat(fx["now"])
+    found = check.run_invariants(proj, now=now).results
+    for name, res in found.items():
+        assert res is not inv.ERROR, name
+        assert sorted(res.fail) == fx["expected"].get(name, []), name
