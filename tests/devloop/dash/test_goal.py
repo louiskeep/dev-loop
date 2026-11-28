@@ -140,6 +140,20 @@ def test_goal_without_section_marks_source_damaged(bad, tmp_path, proj, dash, cf
     assert not v["kpi"]["goal_title"]
 
 
+def test_goal_with_shallow_roadmap_path_is_damaged_not_500(proj, dash, cfg_edit):
+    g = {"title": "V1", "section": "1.0"}
+    with pytest.raises(ValueError):
+        roadmap.goal({"roadmap": {"path": "ROADMAP.md"}, "goal": g})
+    cfg_edit(
+        lambda c: (
+            c.update(goal=g),
+            c.setdefault("roadmap", {}).update(path="ROADMAP.md"),
+        )
+    )
+    v = view.build_view(proj, proc="/nonexistent-proc")
+    assert words.FILES["roadmap-goal"] in [s["label"] for s in v["sources"]]
+
+
 def test_absent_goal_is_not_a_damaged_source(proj, dash):
     v = view.build_view(proj, proc="/nonexistent-proc")
     assert words.FILES["roadmap-goal"] not in [s["label"] for s in v["sources"]]

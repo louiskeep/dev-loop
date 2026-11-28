@@ -228,9 +228,10 @@ def goal(cfg):
     repo = g.get("repo")
     if not repo:
         path = (cfg.get("roadmap") or {}).get("path")
-        if not isinstance(path, str):
-            raise ValueError("goal needs a repo or a roadmap path")
-        repo = Path(path).parents[1]
+        parents = Path(path).parents if isinstance(path, str) else ()
+        if len(parents) < 2:
+            raise ValueError("goal needs a repo or a roadmap path two folders deep")
+        repo = parents[1]
     ref = g.get("ref", "origin/main")
     groups = g.get("groups", "docs/roadmap/groups")
     sha = _git(repo, "rev-parse", ref).strip()
