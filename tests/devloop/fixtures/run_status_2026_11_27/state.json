@@ -1,0 +1,430 @@
+{
+ "events": [
+  {
+   "from": "PLAN",
+   "key": "RUN-STREAM--plan",
+   "kind": "slice-moved",
+   "to": "DEVELOP"
+  },
+  {
+   "from": "PLAN",
+   "key": "PROP-FALLBACK--plan",
+   "kind": "slice-moved",
+   "to": "DEVELOP"
+  },
+  {
+   "from": "VERIFY",
+   "key": "24p--E2",
+   "kind": "slice-moved",
+   "to": "GATE"
+  },
+  {
+   "from": "GATE",
+   "key": "58--G7-1",
+   "kind": "slice-moved",
+   "to": "DOCUMENT"
+  }
+ ],
+ "expected": {
+  "document-without-shipped-entry": [
+   "C6C-I--evidence-kwargs",
+   "EMPTY-LAYOUT-PARITY--fix",
+   "EXPERIMENTAL-TIER--S0"
+  ],
+  "gate-branch-lacks-main": [
+   "DATE-SHIFT-TYPED--S1b-1"
+  ],
+  "illegal-move": [
+   "PROP-FALLBACK--plan",
+   "RUN-STREAM--plan"
+  ],
+  "orphaned-headless-run": [
+   "24zj--E-S1a",
+   "ENGINE-SELECT--S1",
+   "EXPECT-OFF-ROUTE--S2",
+   "WHEN-READS-SOURCE--S2",
+   "builder.ENGINE-SELECT--S1.20261126T220804fc69",
+   "builder.EXPECT-OFF-ROUTE--S2.20261126T222258c1eb",
+   "builder.WHEN-READS-SOURCE--S2.20261126T23074916f0",
+   "test.24zj--E-S1a.20261126T2151185433"
+  ],
+  "plan-in-build-phase": [
+   "COLUMN-SHAPE-RULE--plan",
+   "PER-COLUMN-ROUTING--plan",
+   "RUN-STREAM--plan"
+  ],
+  "pr-shared": [
+   "engine-828",
+   "engine-829"
+  ],
+  "required-check-red": [
+   "58--G7-1",
+   "F31-AUDIT--AE3"
+  ],
+  "stale-slice": [
+   "24p--E2",
+   "COLUMN-SHAPE-RULE--plan",
+   "PER-COLUMN-ROUTING--plan"
+  ],
+  "waiting-on-answered-question": [
+   "NONFK-OOM--C1-docs"
+  ]
+ },
+ "now": "2026-11-27T08:00:00+00:00",
+ "questions": [
+  {
+   "answer": "wait-for-fix",
+   "applied": "wait-for-fix",
+   "key": "ENGINE-PIN--0.28.4"
+  },
+  {
+   "answer": null,
+   "applied": null,
+   "key": "hold:LARGE-STRING-CAST--UF-S2"
+  }
+ ],
+ "runs": [
+  {
+   "id": "builder.ENGINE-SELECT--S1.20261126T220804fc69",
+   "row": "ENGINE-SELECT",
+   "slice": "S1"
+  },
+  {
+   "id": "builder.EXPECT-OFF-ROUTE--S2.20261126T222258c1eb",
+   "row": "EXPECT-OFF-ROUTE",
+   "slice": "S2"
+  },
+  {
+   "id": "builder.WHEN-READS-SOURCE--S2.20261126T23074916f0",
+   "row": "WHEN-READS-SOURCE",
+   "slice": "S2"
+  },
+  {
+   "id": "test.24zj--E-S1a.20261126T2151185433",
+   "row": "24zj",
+   "slice": "E-S1a"
+  }
+ ],
+ "slices": [
+  {
+   "branch": "feat/run-stream-e6",
+   "hold_question": null,
+   "key": "RUN-STREAM--plan",
+   "last_moved_at": "2026-11-27T00:50:50.449199+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "VERIFY",
+   "pr": 827,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/per-column-routing-s0",
+   "hold_question": null,
+   "key": "PER-COLUMN-ROUTING--plan",
+   "last_moved_at": "2026-11-26T05:28:07.273181+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "VERIFY",
+   "pr": 829,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/column-shape-e5",
+   "hold_question": null,
+   "key": "COLUMN-SHAPE-RULE--plan",
+   "last_moved_at": "2026-11-26T05:28:06.603705+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "VERIFY",
+   "pr": 828,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/column-shape-e5",
+   "hold_question": null,
+   "key": "COLUMN-SHAPE-RULE--E5",
+   "last_moved_at": "2026-11-27T05:20:23.529933+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "GATE",
+   "pr": 828,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/per-column-routing-s0",
+   "hold_question": null,
+   "key": "PER-COLUMN-ROUTING--S0",
+   "last_moved_at": "2026-11-27T04:02:14.604449+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "GATE",
+   "pr": 829,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "docs/nonfk-c1",
+   "hold_question": null,
+   "key": "NONFK-OOM--C1-docs",
+   "last_moved_at": "2026-11-27T01:02:23.997274+00:00",
+   "next_action": null,
+   "park_reason": "depends on ENGINE-PIN #408, which waits on an owner answer",
+   "phase": "PARKED",
+   "pr": 421,
+   "repo": "cli",
+   "run": null,
+   "waiting_on": "ENGINE-PIN--0.28.4 (owner question, synthetic text)"
+  },
+  {
+   "branch": "feat/date-shift-typed-s1b1",
+   "hold_question": null,
+   "key": "DATE-SHIFT-TYPED--S1b-1",
+   "last_moved_at": "2026-11-27T02:46:46.708876+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "GATE",
+   "pr": 799,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/f31-ae3",
+   "hold_question": null,
+   "key": "F31-AUDIT--AE3",
+   "last_moved_at": "2026-11-27T01:03:47.516835+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "GATE",
+   "pr": 809,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/f25-g7-1-bounded-cloud",
+   "hold_question": null,
+   "key": "58--G7-1",
+   "last_moved_at": "2026-11-27T04:00:58.220386+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "GATE",
+   "pr": 789,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "test/deliv-be0-c0",
+   "hold_question": null,
+   "key": "61--BE0-C0",
+   "last_moved_at": "2026-11-27T07:49:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "DOCUMENT",
+   "pr": 429,
+   "repo": "cli",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": null,
+   "hold_question": null,
+   "key": "C6C-I--evidence-kwargs",
+   "last_moved_at": "2026-11-27T00:37:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "DOCUMENT",
+   "pr": 817,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": null,
+   "hold_question": null,
+   "key": "EMPTY-LAYOUT-PARITY--fix",
+   "last_moved_at": "2026-11-27T00:37:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "DOCUMENT",
+   "pr": 791,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": null,
+   "hold_question": null,
+   "key": "EXPERIMENTAL-TIER--S0",
+   "last_moved_at": "2026-11-27T00:37:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "DOCUMENT",
+   "pr": 832,
+   "repo": "cli",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/uf-domain-s2",
+   "hold_question": "hold:LARGE-STRING-CAST--UF-S2",
+   "key": "LARGE-STRING-CAST--UF-S2",
+   "last_moved_at": "2026-11-26T10:29:59.624921+00:00",
+   "next_action": null,
+   "park_reason": "failed-twice",
+   "phase": "PARKED",
+   "pr": null,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/gen-providers-e2",
+   "hold_question": null,
+   "key": "24p--E2",
+   "last_moved_at": "2026-11-26T02:01:19.307310+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "VERIFY",
+   "pr": 778,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/engine-select",
+   "hold_question": null,
+   "key": "ENGINE-SELECT--S1",
+   "last_moved_at": "2026-11-27T07:40:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "REMEDIATE",
+   "pr": 834,
+   "repo": "engine",
+   "run": "builder.ENGINE-SELECT--S1.20261126T220804fc69",
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/expect-off-route-s2",
+   "hold_question": null,
+   "key": "EXPECT-OFF-ROUTE--S2",
+   "last_moved_at": "2026-11-27T07:40:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "REMEDIATE",
+   "pr": 812,
+   "repo": "engine",
+   "run": "builder.EXPECT-OFF-ROUTE--S2.20261126T222258c1eb",
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/when-reads-source-s2",
+   "hold_question": null,
+   "key": "WHEN-READS-SOURCE--S2",
+   "last_moved_at": "2026-11-27T07:40:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "REMEDIATE",
+   "pr": 783,
+   "repo": "engine",
+   "run": "builder.WHEN-READS-SOURCE--S2.20261126T23074916f0",
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/prop-surface-es1a",
+   "hold_question": null,
+   "key": "24zj--E-S1a",
+   "last_moved_at": "2026-11-27T07:30:00+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "REMEDIATE",
+   "pr": 822,
+   "repo": "engine",
+   "run": "test.24zj--E-S1a.20261126T2151185433",
+   "waiting_on": null
+  },
+  {
+   "branch": "feat/prop-fallback-ef1",
+   "hold_question": null,
+   "key": "PROP-FALLBACK--plan",
+   "last_moved_at": "2026-11-26T22:33:15.357951+00:00",
+   "next_action": null,
+   "park_reason": null,
+   "phase": "REMEDIATE",
+   "pr": 825,
+   "repo": "engine",
+   "run": null,
+   "waiting_on": null
+  }
+ ],
+ "synthetic_git": {
+  "behind": [
+   "engine/feat/date-shift-typed-s1b1"
+  ],
+  "shipped": "- cli #429 synthetic entry\n- engine #800 synthetic entry\n"
+ },
+ "synthetic_github": {
+  "cli#429": {
+   "checks": [],
+   "head": null,
+   "merge_state": null,
+   "merged_at": "2026-11-27T01:00:00+00:00",
+   "state": "MERGED"
+  },
+  "cli#832": {
+   "checks": [],
+   "head": null,
+   "merge_state": null,
+   "merged_at": "2026-11-27T00:20:00+00:00",
+   "state": "MERGED"
+  },
+  "engine#789": {
+   "checks": [
+    [
+     "engine-gate/verdict",
+     "FAILURE",
+     true
+    ]
+   ],
+   "head": null,
+   "merge_state": "BLOCKED",
+   "state": "OPEN"
+  },
+  "engine#791": {
+   "checks": [],
+   "head": null,
+   "merge_state": null,
+   "merged_at": "2026-11-27T00:20:00+00:00",
+   "state": "MERGED"
+  },
+  "engine#809": {
+   "checks": [
+    [
+     "compat-preflight",
+     "FAILURE",
+     true
+    ]
+   ],
+   "head": null,
+   "merge_state": "BLOCKED",
+   "state": "OPEN"
+  },
+  "engine#817": {
+   "checks": [],
+   "head": null,
+   "merge_state": null,
+   "merged_at": "2026-11-27T00:20:00+00:00",
+   "state": "MERGED"
+  }
+ }
+}

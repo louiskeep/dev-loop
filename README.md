@@ -627,6 +627,17 @@ session and posts nothing. A slice move skips the headless evidence checks, but 
 still apply. The dashboard's merge counts come from the record `devloop-merge` writes, so a
 `gh pr merge` does not add to them.
 
+### Invariants
+
+`devloop-state PROJECT invariants [--json] [--no-github]` checks the state against rules
+that must always hold. It prints `FAIL <name> <subject>` for each break and `UNCHECKED
+<name>` when a check could not get its data (`gh` down, a failed `git fetch`, a missing
+questions page). It exits 3 when any check fails. The tick runs the same checks in every
+mode and keeps each failure as an open problem `inv:<name>:<subject>`. STATUS.md ends with
+an "Invariants" section. The checks only read: they change no slice, run or question.
+An `illegal-move` problem comes from a past event, so it stays open until you close it
+with `devloop-state PROJECT problem-close inv:illegal-move:<slice>`.
+
 ### Slice runners
 
 Every runner brief is the runner header plus the task. The header ships as

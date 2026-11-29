@@ -293,10 +293,17 @@ def _edit(project: str, key: str):
 
 
 def list_slices(project: str) -> list:
+    """Every slice, or SliceError when one file is damaged (gate checks fail closed)."""
     out = []
     for path in sorted(_slices_dir(project).glob("*.json")):
         out.append(load(project, path.stem))
     return out
+
+
+def healthy_slices(project: str) -> list:
+    """Every slice that loads. A damaged file is skipped here and reported by `load_all`
+    and the invariant scan, so one bad file cannot stop the tick."""
+    return load_all(project)[0]
 
 
 def load_all(project: str):

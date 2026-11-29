@@ -57,6 +57,28 @@ if args[:2] == ["run", "view"]:
     check_fields(RUN_VIEW_FIELDS)
     print(json.dumps({k: v for k, v in doc.get("run", {}).items() if k != "path"}))
     sys.exit(0)
+if args[:2] == ["api", "graphql"]:
+    # A GraphQL reply for the invariants probe: doc["graphql"]["prs"][N] is the pull
+    # request node; a follow-up query (with `after:`) reads doc["graphql"]["pages"][N][cursor].
+    import re
+
+    g = doc.get("graphql") or {}
+    if g.get("fail"):
+        print("graphql down", file=sys.stderr)
+        sys.exit(1)
+    query = next((a.split("=", 1)[1] for a in args if a.startswith("query=")), "")
+    repo = {}
+    cursor = re.search(r'after: ?"([^"]*)"', query)
+    for alias, num in re.findall(r"(p\d+): pullRequest\(number: ?(\d+)", query):
+        if cursor:
+            page = (g.get("pages") or {}).get(num, {}).get(cursor.group(1))
+            repo[alias] = None if page is None else {"commits": {"nodes": [{"commit": {
+                "oid": page.get("oid"),
+                "statusCheckRollup": {"contexts": page["contexts"]}}}]}}
+        else:
+            repo[alias] = (g.get("prs") or {}).get(num)
+    print(json.dumps({"data": {"repository": repo}}))
+    sys.exit(0)
 if args[:1] == ["api"]:
     # `gh api repos/O/R/actions/runs/N --jq .path` prints the workflow file path.
     print(doc.get("run", {}).get("path", ""))
@@ -75,5 +97,7 @@ out = {
     "mergeStateStatus": "CLEAN",
     "files": [],
 }
-out.update({k: v for k, v in doc.items() if k not in ("on_merge", "run", "view_ok", "fail_view")})
+out.update({k: v for k, v in doc.items() if k not in ("on_merge", "run", "view_ok", "fail_view", "graphql", "views")})
+if args[:2] == ["pr", "view"] and len(args) > 2:
+    out.update((doc.get("views") or {}).get(args[2], {}))
 print(json.dumps(out))

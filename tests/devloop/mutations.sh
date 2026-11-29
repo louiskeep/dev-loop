@@ -778,6 +778,111 @@ mutate "the controls block drops the write token" devloop/dash/render_control.py
   "f'<div class=\"controls\">{_hidden(t=token)}'" "'<div class=\"controls\">'" \
   tests/devloop/dash/test_controls.py::test_page_without_questions_carries_write_token
 
+# RUN-STATUS--S1: the read-only invariants
+INV=devloop/state/invariants.py
+TI=tests/devloop/test_invariants.py
+TP=tests/devloop/test_invariant_probes.py
+mutate "I5 returns no failures" $INV \
+  '        elif not behind:
+            out.append((s["key"], FAIL))' \
+  '        elif False:
+            out.append((s["key"], FAIL))' $TI::test_inv_gate_branch_lacks_main_fires
+mutate "the GitHub error path returns pass" $INV \
+  '    if not snap.github:
+        return [(WHOLE, UNCHECK)]' \
+  '    if not snap.github:
+        return []' $TI::test_github_unavailable_reads_unchecked_for_gh_checks $TP::test_github_failure_reads_unchecked_not_pass
+mutate "I14 ignores isRequired" $INV \
+  'if any(c["required"] or c["name"] in named for c in reds):' \
+  'if any(c["name"] in named for c in reds):' $TI::test_inv_required_check_red_fires
+mutate "I14 ignores BLOCKED" $INV \
+  'if f["merge_state"] == "BLOCKED" and reds:' 'if False and reds:' $TI::test_inv_required_check_red_fires
+mutate "I14 treats every red optional check as required" $INV \
+  'if any(c["required"] or c["name"] in named for c in reds):' 'if reds:' \
+  $TI::test_inv_required_check_red_ignores_optional
+mutate "I15 treats rejected as not applied" $INV \
+  'FINAL_MARKERS = ("applied", "rejected", "released", "discarded")' \
+  'FINAL_MARKERS = ("applied", "released", "discarded")' $TP::test_inv_orphaned_headless_run_from_run_dirs
+mutate "I10 closes its problem on a clean tick" $INV \
+  'if not isinstance(res, Result) or name == "illegal-move" or res.whole:' \
+  'if not isinstance(res, Result) or res.whole:' $TP::test_inv_illegal_move_from_the_journal_and_it_stays_open
+mutate "the event offset is written before recording" devloop/check.py \
+  '        results = invariants.run(snap)
+' '        results = invariants.run(snap)
+        store.write_json(path, nxt)
+' $TP::test_record_failure_keeps_event_offset
+mutate "a raising check's problems are closed" $INV \
+  '        res = out.get(name)
+' '        res = out.get(name)
+        if res is ERROR:
+            sink.close(key)
+' $TP::test_check_exception_does_not_stop_others
+mutate "I4 matches a key prefix instead of the full key" $INV \
+  '            key = (
+                token
+                if token in snap.questions
+                else (near[0] if len(near) == 1 else None)
+            )' \
+  '            key = next((k for k in snap.questions if k.startswith(token.split("--")[0])), None)' \
+  $TI::test_waiting_on_names_one_full_key_not_its_sibling
+mutate "live plan bad phase keeps inherited moves" devloop/state/phases.py \
+  '            table[frm] = set(PLAN_EXITS)' '            table[frm] |= set(PLAN_EXITS)' \
+  $TI::test_live_plan_slice_in_a_bad_phase_leaves_only_by_the_listed_exits
+mutate "unreadable journal line is skipped" devloop/state/probes.py \
+  '            lost = True
+            continue
+        if not isinstance' '            continue
+        if not isinstance' \
+  $TP::test_unparseable_journal_line_is_a_finding
+mutate "a run without request.json is dropped" devloop/state/probes.py \
+  '            req = {}  # the run still exists' '            continue  # the run still exists' \
+  $TP::test_run_without_request_json_is_an_orphan
+mutate "done slices expire again" $INV \
+  '    return s["phase"] == "DONE" or s["phase"] in phases.ACTIVE_PHASES' \
+  '    return s["phase"] in phases.ACTIVE_PHASES' \
+  $TP::test_old_done_slice_is_still_read
+mutate "unconfigured and unreadable shipped_doc look the same" devloop/check.py \
+  '    return (None, None)' '    return None' \
+  $TP::test_shipped_doc_outside_every_repo_reads_unchecked
+mutate "a GraphQL node without a commit counts as complete" devloop/state/probes.py \
+  'complete = bool(commit.get("oid")) and "statusCheckRollup" in commit' 'complete = True' \
+  $TP::test_graphql_node_without_commit_data_reads_unchecked
+mutate "the tick reconciles before it scans" devloop/tick.py \
+  '    _invariants(project, projmod.is_live(cfg))
+    try:
+        notes.reconcile_hold_questions(project)' '    notes.reconcile_hold_questions(project)
+    _invariants(project, projmod.is_live(cfg))
+    try:
+        pass' \
+  $TP::test_tick_scans_before_reconcile_recreates_the_page
+mutate "damaged slice files are not reported" devloop/state/invariants.py \
+  ' | set(snap.unreadable),' ',' \
+  $TP::test_damaged_slice_file_does_not_close_its_per_slice_problem
+mutate "snapshot crashes on an undecodable questions page" devloop/snapshot.py \
+  '    except (notes.NotesError, store.StoreError, OSError, ValueError):
+        return {}  # an unreadable page' '    except (notes.NotesError, store.StoreError, OSError):
+        return {}  # an unreadable page' \
+  tests/devloop/test_tick.py::test_headless_tick_survives_a_questions_page_that_is_not_utf8
+mutate "healthy_slices raises on a damaged slice file" devloop/slices.py \
+  '    return load_all(project)[0]' '    return list_slices(project)' \
+  tests/devloop/test_tick.py::test_full_tick_survives_a_damaged_slice_file
+mutate "a GraphQL commit without a rollup field counts as complete" devloop/state/probes.py \
+  'complete = bool(commit.get("oid")) and "statusCheckRollup" in commit' 'complete = bool(commit.get("oid"))' \
+  $TP::test_graphql_commit_without_a_rollup_field_reads_unchecked
+mutate "a state object without an offset counts as a first scan" devloop/check.py \
+  'or offset < 0
+        ):
+            damaged = True' 'or offset < 0
+        ):
+            pass' \
+  $TP::test_state_object_without_an_offset_is_damaged
+mutate "a row with a damaged slice file can close" devloop/board.py \
+  '        if row not in damaged_rows
+        and all(' '        if all(' \
+  tests/devloop/test_slices.py::test_a_row_with_a_damaged_slice_file_is_not_closable
+mutate "the firing-test guard loses a test" $TI \
+  'def test_inv_pr_shared_fires():' 'def pr_shared_fires_gone():' $TI::test_every_invariant_has_a_firing_test
+
 echo
 echo "killed: $killed  survived: $survived  stale: $stale  red-base: $redbase"
 [ "$survived" -eq 0 ] && [ "$stale" -eq 0 ] && [ "$redbase" -eq 0 ]

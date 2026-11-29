@@ -192,12 +192,36 @@ def _run_model(project, cfg, md) -> str:
     return "model"
 
 
+def _invariants(project, live):
+    """Print the invariant findings. Headless mode also alerts on a first sighting."""
+    from . import (
+        check,  # late: check imports dash.lifecycle, and dash.actions imports tick
+    )
+
+    try:
+        scan = check.run_invariants(
+            project,
+            headless=not live,
+            alert=lambda reason, text: _alert(project, reason, text),
+        )
+    except Exception:  # noqa: BLE001 - the tick goes on; no message text is printed
+        print("FAIL invariant-error runner")
+        return
+    for line in scan.lines:
+        print(line)
+
+
 def _pass(project) -> str:
     """One tick pass. Returns the outcome word for the post."""
     cfg = projmod.load_project(project)
     state = store.read_json(_state_file(project))
     runs.collect(project)
-    notes.reconcile_hold_questions(project)
+    # Scan first: reconciliation recreates a missing questions page, which would hide it.
+    _invariants(project, projmod.is_live(cfg))
+    try:
+        notes.reconcile_hold_questions(project)
+    except (notes.NotesError, store.StoreError, OSError, ValueError):
+        pass  # a damaged questions page: leave it alone, the invariants report it
     slices.drain_pending_board(project)
     d = store.state_dir(project)
     if (d / "PAUSE").exists():

@@ -6,6 +6,7 @@ import sys
 
 from . import check, merge, notes, runs, slices, store
 from . import project as projmod
+from .state import invariants
 
 REFUSALS = (
     slices.SliceError,
@@ -223,6 +224,9 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("choice")
     sub.add_parser("answers-sync")
     sub.add_parser("check")
+    iv = sub.add_parser("invariants")
+    iv.add_argument("--json", action="store_true", help="print the results as JSON")
+    iv.add_argument("--no-github", action="store_true", help="do not call gh")
     sub.add_parser("pause")
     sub.add_parser("resume")
     sub.add_parser("applied").add_argument("run")
@@ -281,6 +285,13 @@ def main(argv=None) -> int:
             for ok, msg in results:
                 print(f"{'ok' if ok else 'FAIL'}: {msg}")
             return 0 if all(ok for ok, _ in results) else 3
+        elif args.cmd == "invariants":
+            scan = check.run_invariants(args.project, github=not args.no_github)
+            if args.json:
+                _out(invariants.rows(scan.results))
+            for line in [] if args.json else scan.lines:
+                print(line)
+            return 3 if any(line.startswith("FAIL") for line in scan.lines) else 0
         elif args.cmd == "event":
             _event(args)
         elif args.cmd == "notify":

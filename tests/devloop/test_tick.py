@@ -403,3 +403,37 @@ def test_no_test_can_reach_a_real_model():
         assert r.returncode in (0, 97)  # a fake from fakebin, or the guard
     # This module's autouse env puts fakebin first; the guard sits right behind it.
     assert "no-real-models" in os.environ["PATH"]
+
+
+def test_headless_tick_survives_a_questions_page_that_is_not_utf8(proj, mk_slice):
+    from devloop import notes
+
+    mk_slice(proj, "HELD", hold_question="hold:ROW1--S1")
+    path = notes.questions_path(proj)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff\xfe\x00bad")
+    prompts = []
+    mp = pytest.MonkeyPatch()
+    try:
+        stub_model(mp, prompts)
+        assert tick.tick(proj) == 0
+    finally:
+        mp.undo()
+    assert len(prompts) == 1  # the tick reached the snapshot and the model call
+
+
+def test_full_tick_survives_a_damaged_slice_file(proj, mk_slice, capsys):
+    from devloop import notes
+
+    key = mk_slice(proj, "HELD", hold_question="hold:ROW1--S1")
+    slices.slice_path(proj, key).write_text("{broken")
+    notes.questions_path(proj).unlink(missing_ok=True)
+    prompts = []
+    mp = pytest.MonkeyPatch()
+    try:
+        stub_model(mp, prompts)
+        assert tick.tick(proj) == 0
+    finally:
+        mp.undo()
+    assert len(prompts) == 1
+    assert "UNCHECKED held-without-question" in capsys.readouterr().out
