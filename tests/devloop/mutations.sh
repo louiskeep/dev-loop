@@ -829,7 +829,7 @@ mutate "unconfigured and unreadable shipped_doc look the same" devloop/check.py 
   '    return (None, None)' '    return None' \
   $TP::test_shipped_doc_outside_every_repo_reads_unchecked
 mutate "a GraphQL node without a commit counts as complete" devloop/state/probes.py \
-  'checks, complete = [], bool(commit.get("oid"))' 'checks, complete = [], True' \
+  'complete = bool(commit.get("oid")) and "statusCheckRollup" in commit' 'complete = True' \
   $TP::test_graphql_node_without_commit_data_reads_unchecked
 mutate "the tick reconciles before it scans" devloop/tick.py \
   '    _invariants(project, projmod.is_live(cfg))
@@ -842,6 +842,28 @@ mutate "the tick reconciles before it scans" devloop/tick.py \
 mutate "damaged slice files are not reported" devloop/state/invariants.py \
   ' | set(snap.unreadable),' ',' \
   $TP::test_damaged_slice_file_does_not_close_its_per_slice_problem
+mutate "snapshot crashes on an undecodable questions page" devloop/snapshot.py \
+  '    except (notes.NotesError, store.StoreError, OSError, ValueError):
+        return {}  # an unreadable page' '    except (notes.NotesError, store.StoreError, OSError):
+        return {}  # an unreadable page' \
+  tests/devloop/test_tick.py::test_headless_tick_survives_a_questions_page_that_is_not_utf8
+mutate "healthy_slices raises on a damaged slice file" devloop/slices.py \
+  '    return load_all(project)[0]' '    return list_slices(project)' \
+  tests/devloop/test_tick.py::test_full_tick_survives_a_damaged_slice_file
+mutate "a GraphQL commit without a rollup field counts as complete" devloop/state/probes.py \
+  'complete = bool(commit.get("oid")) and "statusCheckRollup" in commit' 'complete = bool(commit.get("oid"))' \
+  $TP::test_graphql_commit_without_a_rollup_field_reads_unchecked
+mutate "a state object without an offset counts as a first scan" devloop/check.py \
+  'or offset < 0
+        ):
+            damaged = True' 'or offset < 0
+        ):
+            pass' \
+  $TP::test_state_object_without_an_offset_is_damaged
+mutate "a row with a damaged slice file can close" devloop/board.py \
+  '        if row not in damaged_rows
+        and all(' '        if all(' \
+  tests/devloop/test_slices.py::test_a_row_with_a_damaged_slice_file_is_not_closable
 mutate "the firing-test guard loses a test" $TI \
   'def test_inv_pr_shared_fires():' 'def pr_shared_fires_gone():' $TI::test_every_invariant_has_a_firing_test
 

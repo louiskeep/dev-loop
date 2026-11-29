@@ -209,7 +209,12 @@ def _owner_decisions(project, qs_all):
 
 def _all_questions(project):
     path = notes.questions_path(project)
-    return notes.load_questions(path)[1] if path.is_file() else {}
+    if not path.is_file():
+        return {}
+    try:
+        return notes.load_questions(path)[1]
+    except (notes.NotesError, store.StoreError, OSError, ValueError):
+        return {}  # an unreadable page holds no decisions; the scan reports it
 
 
 def _node_summary(cfg):
@@ -232,7 +237,7 @@ def build_snapshot(project) -> tuple:
 def build(project) -> Snapshot:
     cfg = projmod.load_project(project)
     running = _running_keys(project)
-    all_slices = slices.list_slices(project)
+    all_slices = slices.healthy_slices(project)
     active = [s for s in all_slices if s["phase"] in slices.ACTIVE]
     stale = [
         s

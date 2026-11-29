@@ -299,6 +299,12 @@ def run_invariants(
             state = store.read_json(path)
         except store.StoreError:
             state, damaged = {}, True
+        # An existing state object that lost its offset is damaged, not a first scan.
+        offset = state.get("offset")
+        if path.exists() and (
+            not isinstance(offset, int) or isinstance(offset, bool) or offset < 0
+        ):
+            damaged = True
         snap, nxt = probes.build_snapshot(
             project, _sources(project, cfg, damaged), state, github=github, now=now
         )

@@ -617,7 +617,7 @@ def reconcile_hold_questions(project) -> list:
 
     path = questions_path(project)
     fixed = []
-    for s in slices.list_slices(project):
+    for s in slices.healthy_slices(project):
         if not s["hold_question"]:
             continue
         with store.locked(_lock_for(project)):

@@ -101,7 +101,7 @@ def counts(project, now=None) -> dict:
 
 def _next_item(project) -> str:
     """One fixed-word pointer: the oldest active slice, or the state of the loop."""
-    active = [s for s in slices.list_slices(project) if s["phase"] in slices.ACTIVE]
+    active = [s for s in slices.healthy_slices(project) if s["phase"] in slices.ACTIVE]
     if not active:
         return "pick the next roadmap row"
     s = min(active, key=lambda x: x["last_moved_at"])
@@ -130,7 +130,7 @@ def _invariant_lines(project) -> list:
 
 def render_status(project) -> str:
     c = counts(project)
-    all_slices = slices.list_slices(project)
+    all_slices = slices.healthy_slices(project)
     phases = {}
     rows = {}
     for s in all_slices:

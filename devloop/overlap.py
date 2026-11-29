@@ -137,7 +137,9 @@ def overlaps(project, open_slices=None):
     """([(key_a, key_b, shared_paths)], [keys whose files are not fully known])."""
     cfg = projmod.load_project(project)
     open_slices = [
-        s for s in (open_slices or slices.list_slices(project)) if s["phase"] != "DONE"
+        s
+        for s in (open_slices or slices.healthy_slices(project))
+        if s["phase"] != "DONE"
     ]
     files, unknown = {}, []
     for s in open_slices:

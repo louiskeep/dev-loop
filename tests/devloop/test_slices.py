@@ -1106,3 +1106,13 @@ def test_pushed_refuses_a_result_with_no_sha(proj, mk_slice, mk_run):
     )
     with pytest.raises(slices.SliceError, match="no commit SHA"):
         slices.pushed(proj, k, "b0")
+
+
+def test_a_row_with_a_damaged_slice_file_is_not_closable(proj):
+    for sid in ("S1", "S2"):
+        s = slices.new_slice(proj, "R8", sid, repo="main")
+        s["phase"] = "DONE"
+        slices._save(proj, s)
+    assert slices.closable_rows(proj) == ["R8"]
+    slices.slice_path(proj, "R8--S2").write_text("{broken")
+    assert slices.closable_rows(proj) == []

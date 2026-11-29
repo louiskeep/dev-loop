@@ -817,3 +817,27 @@ def test_damaged_slice_file_does_not_close_its_per_slice_problem(proj, mk_slice)
     out = lines(proj, github=False, now=later(1))
     assert f"inv:held-without-question:{key}" in open_problems(proj)
     assert "UNCHECKED held-without-question" in out
+
+
+def test_graphql_commit_without_a_rollup_field_reads_unchecked(proj, mk_slice, gh):
+    key = mk_slice(proj, "GATE", pr=5, head=HEAD)
+    notes.problem(proj, f"inv:required-check-red:{key}", impact="i", fix="f")
+    node = gql()
+    del node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
+    gh(graphql={"prs": {"5": node}})
+    assert "UNCHECKED required-check-red" in lines(proj)
+    assert f"inv:required-check-red:{key}" in open_problems(proj)
+
+
+def test_state_object_without_an_offset_is_damaged(proj, mk_slice):
+    key = mk_slice(proj, "GATE", pr=7)
+    scan(proj, github=False)
+    store.write_json(store.state_dir(proj) / "invariants-state.json", {"mode": "live"})
+    out = lines(proj, github=False, now=later(1))
+    assert any("events-unreadable" in x and "FAIL" in x for x in out), key
+
+
+def test_missing_state_file_is_still_a_first_scan(proj, mk_slice):
+    mk_slice(proj, "GATE", pr=7)
+    (store.state_dir(proj) / "invariants-state.json").unlink(missing_ok=True)
+    assert not any("events-unreadable" in x for x in lines(proj, github=False))

@@ -179,7 +179,9 @@ def _node_facts(slug, n, node, cwd):
     rollup = commit.get("statusCheckRollup")
     # No commit data at all is a reply that lost the checks; a null rollup on a real commit
     # means the PR has no checks yet.
-    checks, complete = [], bool(commit.get("oid"))
+    # A commit that has an oid but no rollup field is also a lost reply.
+    checks = []
+    complete = bool(commit.get("oid")) and "statusCheckRollup" in commit
     if rollup:
         page = rollup["contexts"]
         checks = _checks(page["nodes"])

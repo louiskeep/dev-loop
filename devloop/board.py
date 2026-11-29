@@ -91,13 +91,17 @@ def closure_records(project) -> dict:
 def closable_rows(project) -> list:
     """Rows whose every slice is DONE and that the board has not been told to close."""
     by_row = {}
-    for s in slices.list_slices(project):
+    good, bad = slices.load_all(project)
+    for s in good:
         by_row.setdefault(s["row"], []).append(s["phase"])
+    # A damaged file may hold a slice that is not DONE: its row is never closable.
+    damaged_rows = {stem.split("--")[0] for stem in bad}
     done = closure_records(project)
     return sorted(
         row
         for row, phases in by_row.items()
-        if all(p == "DONE" for p in phases)
+        if row not in damaged_rows
+        and all(p == "DONE" for p in phases)
         and not (done.get(row) or {}).get("closed")
         and not (done.get(row) or {}).get("close_ambiguous")
     )
