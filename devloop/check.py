@@ -305,6 +305,8 @@ def run_invariants(
             not isinstance(offset, int) or isinstance(offset, bool) or offset < 0
         ):
             damaged = True
+            state = state.copy()
+            state.pop("offset", None)
         snap, nxt = probes.build_snapshot(
             project, _sources(project, cfg, damaged), state, github=github, now=now
         )

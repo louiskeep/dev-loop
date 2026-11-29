@@ -837,6 +837,22 @@ def test_state_object_without_an_offset_is_damaged(proj, mk_slice):
     assert any("events-unreadable" in x and "FAIL" in x for x in out), key
 
 
+@pytest.mark.parametrize("offset", ["12", -1])
+def test_invalid_state_offset_is_repaired(proj, mk_slice, offset):
+    key = mk_slice(proj, "GATE", pr=7)
+    move_event(proj, key, "VERIFY", "GATE")
+    scan(proj, github=False)
+    store.write_json(
+        store.state_dir(proj) / "invariants-state.json",
+        {"mode": "live", "offset": offset},
+    )
+    out = lines(proj, github=False, now=later(1))
+    assert any("events-unreadable" in x and "FAIL" in x for x in out), key
+    saved_offset = state_file(proj)["offset"]
+    assert type(saved_offset) is int
+    assert saved_offset >= 0
+
+
 def test_missing_state_file_is_still_a_first_scan(proj, mk_slice):
     mk_slice(proj, "GATE", pr=7)
     (store.state_dir(proj) / "invariants-state.json").unlink(missing_ok=True)
