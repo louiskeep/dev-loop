@@ -1,9 +1,17 @@
 {
   "name": "dev-loop",
   "displayName": "Dev Loop",
-  "version": "0.1.0",
-  "description": "Conductor + hook-enforced development loop: makes self-certified merges hard in-session, guides the judgment steps.",
-  "author": { "name": "cam", "email": "goodneighbor@goodneighbor.design" },
+  "version": "0.2.0",
+  "description": "Development loop for one orchestrator and its runners: align, slice, build, prove, ship. State lives in GitHub; a hook refuses a merge without green receipts on the exact head.",
+  "author": {
+    "name": "cam",
+    "email": "goodneighbor@goodneighbor.design"
+  },
   "license": "MIT",
-  "keywords": ["workflow", "gate", "review", "conductor"]
+  "keywords": [
+    "workflow",
+    "gate",
+    "review",
+    "orchestrator"
+  ]
 }

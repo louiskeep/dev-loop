@@ -1,1 +1,1 @@
-"""Headless dev loop: file-backed state and the rules that guard it."""
+"""The dev-loop plugin's own code: receipts and the evidence carry rule."""

@@ -6,21 +6,18 @@ Status: current
 
 | Directory | What goes in it |
 |---|---|
-| `devloop/` | The state owners and commands: slices, runs, notes, merge, board, tick, `check.py`, `state_cli.py`. This directory is over the fan-out limit. Add no new top-level module; add a sub-package. |
-| `devloop/state/` | State rules, storage, run records and invariants. Rule modules (`phases.py`, `invariants.py`) import nothing from `devloop` except `devloop.scrub` and each other. `probes.py` does the git, gh and file reads for the invariants. Nothing in this package imports `slices`, `runs`, `notes`, `merge`, `board`, `tick` or `state_cli`. |
-| `devloop/dash/` | The dashboard: view, render, server, lifecycle. |
-| `tests/` | Hook tests (`tests/test_*.py`). |
-| `tests/devloop/` | Tests for `devloop/`. They mirror the package: `test_invariants.py` for `state/invariants.py`, and so on. Fixtures sit in `tests/devloop/fixtures/`, fake tools in `tests/devloop/fakebin/`. |
-| `docs/plans/` | Plans and designs. |
-| `docs/specs/` | Specs. |
+| `skills/dev-loop/` | The procedure and its briefs. Prose only. One fact lives in one file; the others point to it. |
+| `agents/` | Subagent definitions. |
+| `hooks/` | Claude Code hooks, one module per hook, registered in `hooks/hooks.json`. A hook decides; it holds no merge rule of its own. |
+| `devloop/` | The plugin's Python. `receipts.py` owns receipts and the one merge decision (`check_pr`). `carry.py` owns the git questions for carrying receipts over a base merge. |
+| `bin/` | Thin command wrappers over `devloop/`. |
+| `tests/` | One test module per source module. `gitfix.py` builds a real git repo for tests that ask git questions. |
+| `docs/specs/` | Design records. |
+| `docs/archive/` | Plans and specs of removed features. |
 
-## Invariants
+## Rules of the code
 
-`check.run_invariants` is the one entry point. The tick (`tick._pass`) and
-`devloop-state PROJECT invariants` both call it. It builds a `probes.Sources` from the
-existing owners, `probes.build_snapshot` reads git, gh, run directories and the event
-journal, `invariants.run` runs the checks, and `invariants.record` writes the `inv:`
-problems. Stamps, caches and the event offset live in `invariants-state.json`.
-
-To add an invariant, add one `Inv` entry to `INVARIANTS` and a `test_inv_<name>_fires`
-test. `test_every_invariant_has_a_firing_test` fails without the test.
+- The plugin stores nothing. Anything that looks like state is read from GitHub or git.
+- `receipts.check_pr` is the only place that decides whether a pull request may merge.
+  The hook and `loop-receipt check` both call it.
+- A new merge rule needs a test in `tests/test_loop_guard.py` that fails without it.

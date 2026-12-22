@@ -134,8 +134,7 @@ def _is_protected_test(
 def _repo_root(start: Path) -> Path:
     """Nearest ancestor of `start` containing a `.git`, else `start`. Resolving
     config and the audit log at the repo root (not the raw cwd) means invoking
-    from a subdirectory still finds the repo's `.loop-config.json`, matching how
-    `gate_guard` resolves via `loop_state.repo_root`."""
+    from a subdirectory still finds the repo's `.loop-config.json`."""
     start = start.resolve()
     for d in (start, *start.parents):
         if (d / ".git").exists():
@@ -145,8 +144,7 @@ def _repo_root(start: Path) -> Path:
 
 def _load_config(root: Path) -> dict:
     """Plugin config.json merged with the repo's .loop-config.json, if present.
-    Kept independent of loop_state so the guard works outside a slice. A repo
-    file can set the policy (mode/globs); this is a best-effort workflow guard,
+    A repo file can set the policy (mode/globs); this is a best-effort workflow guard,
     not a boundary, so a repo that can also write that file is out of threat
     model (documented in the README)."""
     cfg: dict = {}
@@ -267,7 +265,7 @@ def main_from_event(event: dict) -> int:
     # explicit "allow" would suppress the user's ordinary edit-confirmation prompt
     # on exactly the edits this hook flags. The audit log is the channel to watch;
     # stderr carries the reason too (and is the only channel if the log write
-    # failed). Matches gate_guard's "JSON only on deny" contract.
+    # failed). Same "JSON only on deny" contract as loop_guard.
     if not logged:
         print(reason, file=sys.stderr)
     else:
