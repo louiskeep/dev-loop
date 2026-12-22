@@ -1,5 +1,6 @@
-"""PreToolUse hook on Bash: the three merge rules of the loop.
+"""PreToolUse hook on Bash: the tracker rule and the loop's three merge rules.
 
+0. With a `tracker` repo configured, issues are filed only there.
 1. Nothing pushes to a base branch. Work lands through a pull request.
 2. A subagent never merges, never pushes an integration branch, and records only
    the `tests` receipt. The orchestrator owns reviews and merges.
@@ -37,6 +38,8 @@ _MERGE_API = re.compile(
     r"pulls/\d+/merge\b|/merges\b|git/refs|mergepullrequest|enablepullrequestautomerge",
     re.IGNORECASE,
 )
+_ISSUES_API = re.compile(r"repos/([\w.-]+/[\w.-]+)/issues/?(?:\s|$)")
+_WRITE_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input", "-X", "--method")
 _RISKY_TEXT = re.compile(r"\bgit\b.*\bpush\b|\bgh\b.*\bmerge\b|loop-receipt", re.DOTALL)
 _GH_VALUE_FLAGS = {"-R", "--repo", "--hostname"}
 _PUSH_VALUE_FLAGS = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
@@ -186,6 +189,31 @@ def _merge_problem(args: list[str], cwd, config, check) -> str | None:
     return None
 
 
+def _issue_leak(words, args, cwd, tracker) -> str | None:
+    """Why this `gh` call would file an issue outside the tracker repo, if it would.
+
+    Tickets, owner questions and deferred findings are private. A code repo can be
+    public, so an issue filed there by habit is a leak.
+    """
+    if words[:2] == ["issue", "create"]:
+        target = _flag_value(args, "-R", "--repo")
+        if not target:
+            try:
+                target = receipts.repo_slug(cwd)
+            except receipts.ReceiptError:
+                target = None
+    elif words[:1] == ["api"] and any(a.startswith(_WRITE_FLAGS) for a in args):
+        match = _ISSUES_API.search(" ".join(args) + " ")
+        if not match:
+            return None
+        target = match.group(1)
+    else:
+        return None
+    if target and target.lower() == tracker.lower():
+        return None
+    return f"file issues in the tracker repo: `gh issue create -R {tracker}`"
+
+
 def decide(
     event: dict, *, check=receipts.check_pr, config: dict | None = None
 ) -> str | None:
@@ -204,6 +232,7 @@ def decide(
     cfg = receipts.load_config() if config is None else config
     bases = receipts.base_branches(cfg)
     prefix = cfg.get("integration_prefix", "row/")
+    tracker = cfg.get("tracker")
     for tokens in parsed:
         exe, args = tokens[0], tokens[1:]
         if exe == "git" and (push := _git_push(tokens, cwd)):
@@ -214,6 +243,8 @@ def decide(
                 return "only the orchestrator updates an integration branch"
         elif exe == "gh":
             words = _positional(args, _GH_VALUE_FLAGS)
+            if tracker and (reason := _issue_leak(words, args, cwd, tracker)):
+                return reason
             if words[:1] == ["api"]:
                 text = " ".join(args)
                 if _MERGE_API.search(text):

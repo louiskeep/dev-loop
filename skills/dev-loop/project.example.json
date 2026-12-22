@@ -1,5 +1,6 @@
 {
   "name": "example",
+  "tracker": "OWNER/PRIVATE-TRACKER",
   "repos": [
     {"slug": "OWNER/LOWEST-LAYER", "path": "/path/to/lowest-layer", "base": "main"},
     {"slug": "OWNER/APP", "path": "/path/to/app", "base": "main"}

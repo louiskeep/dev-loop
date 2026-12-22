@@ -11,13 +11,30 @@ its own worktree.
 
 The loop keeps no state of its own. GitHub holds it: see "Where the state lives".
 
+## What stays private
+
+A code repo can be public. The working conversation is not: tickets, owner questions,
+deferred findings and review verdicts. They live in the tracker repo, the private repo
+the project config names as `tracker`. In a code repo, write only what a stranger may
+read:
+
+- A pull request's title and body say what changed and why. No findings, no owner
+  decisions, no link text copied from a ticket; the ticket's number in the tracker is
+  enough.
+- A receipt's note is a bare result: "GO", "NO-GO", "near tests green, 212 selected".
+- A finding about a weakness (a leak, a bypass, a missing check) is never written in a
+  code repo, whether it blocks or is deferred.
+
+A hook refuses `gh issue create` anywhere but the tracker.
+
 ## Words
 
 | Word | Meaning |
 |---|---|
 | Row | One roadmap row: a feature or a fix the owner asked for |
 | Plan | The row's plan file in the repo's `docs/plans/` |
-| Ticket | A GitHub issue: one thin, complete piece of the row |
+| Ticket | An issue in the tracker repo: one thin, complete piece of the row |
+| Tracker | The private repo that holds tickets, owner questions and follow-ups |
 | Runner | A subagent that builds one ticket and hands it back |
 | Row branch | `row/ROW`, where a low-risk row's tickets collect before the gate |
 | Gate unit | A pull request into the base branch. The full gate runs once per gate unit |
@@ -56,7 +73,7 @@ rulebooks the routing table selects.
 - Send the plan for review at the depth in the table. Both reviewers read the same plan
   commit at the same time. Two rounds at most, then the owner decides.
 - R0 and R1: the plan is the first commit on `row/ROW`, and the reviewer's verdict is a
-  comment on the row's draft pull request. R2 and R3: the plan lands first as its own
+  comment on the row's first ticket. R2 and R3: the plan lands first as its own
   small pull request with the row's risk label, so every ticket branches from a base
   that has it. The review receipts on that pull request are the plan review.
 
@@ -71,8 +88,9 @@ Cut the plan into tickets by the rules of the `to-tickets` skill:
 - For low-risk work, fold a preparation ticket into the first behavior ticket and the
   docs into the last one. Every ticket pays a fixed cost.
 
-File each ticket as an issue in the repo it changes, with the labels `risk:Rn` and
-`ready-for-agent`. The body carries: what to build, the acceptance criteria, "Blocked
+File each ticket as an issue in the tracker, with the labels `risk:Rn` and
+`ready-for-agent`. The title starts with the repo it changes (`engine: ...`). The body
+carries: what to build, the acceptance criteria, "Blocked
 by", the plan section, the playbook (`playbooks.md`) and the test scope. A row that spans
 repos is ordered by `repo_order` in the project config, lowest layer first.
 
@@ -124,7 +142,8 @@ A GO-WITH-FIXES is a failure. Triage every finding before any fix:
 - It blocks when it is inside the plan's guarantee, meets the release bar, and shows how
   the failure happens in real use: a failing test, a command and its output, or the exact
   call path.
-- Anything else becomes a `loop:follow-up` issue. It is not sent to a fixer.
+- Anything else becomes a `loop:follow-up` issue in the tracker. It is not sent to a
+  fixer.
 
 Send all blocking findings, from every reviewer, to one fix runner in one brief. It fixes
 each at the root with a test that fails before the fix. The new head has no receipts, so
@@ -198,13 +217,13 @@ Keep a `/loop` heartbeat about 60 minutes out as the fallback, never as the paci
 | Fact | Where | Read it with |
 |---|---|---|
 | What is planned | the roadmap, and the plan file | the files |
-| Tickets and their order | issues, `ready-for-agent`, "Blocked by" | `gh issue list --label ready-for-agent` |
-| Risk | the `risk:Rn` label | the issue or pull request |
+| Tickets and their order | tracker issues, `ready-for-agent`, "Blocked by" | `gh issue list -R TRACKER --label ready-for-agent` |
+| Risk | the `risk:Rn` label | the ticket, and its pull request |
 | In flight | open pull requests and ticket branches | `gh pr list` |
 | Reviews and tests | receipts on the head | `loop-receipt show --sha SHA` |
 | Ready to merge | receipts plus CI | `loop-receipt check --pr N` |
-| Owner questions | `needs-owner` issues | `gh issue list --label needs-owner` |
-| Deferred findings | `loop:follow-up` issues | `gh issue list --label loop:follow-up` |
+| Owner questions | `needs-owner` issues in the tracker | `gh issue list -R TRACKER --label needs-owner` |
+| Deferred findings | `loop:follow-up` issues in the tracker | `gh issue list -R TRACKER --label loop:follow-up` |
 | What shipped | merged pull requests, and the shipped log | `gh pr list --state merged` |
 
 For "status", answer in plain language from those: what shipped, what is in flight per

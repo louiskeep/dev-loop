@@ -23,6 +23,8 @@ Two decisions by the owner shaped the rewrite (2026-12-22):
 
 - GitHub is the state. Tickets are issues, slices are pull requests, risk is a label,
   and review and test results are commit statuses on the exact head.
+- The issues live in one private tracker repo. Two of the code repos are public, and
+  tickets, owner questions and deferred findings must not be readable there.
 - Low-risk rows (R0, R1) are gated once per row on an integration branch. R2 and R3
   tickets are still gated one by one.
 
@@ -60,7 +62,7 @@ Lines, counted with `wc -l` on `main` before and on this branch after.
 | Merge | `gh pr merge --match-head-commit`, checked by two hooks and, in headless mode, `devloop-merge` | The same command, checked by one hook that reads the statuses |
 | Bookkeeping | About a dozen `devloop-state` commands per slice, a tick log, a dashboard sync each tick | None. GitHub already has it |
 | Docs | A DOCUMENT phase after the merge, with a docs agent | In the pull request, read by the reviewers. Only the owner note and the graph refresh come after the merge |
-| Owner questions | Dashboard "Needs you" and `devloop-state ask` | Issues labelled `needs-owner` |
+| Owner questions | Dashboard "Needs you" and `devloop-state ask` | Issues labelled `needs-owner`, in the private tracker |
 | Status | Dashboard, `STATUS.md`, invariants checker | `gh` queries listed in the skill |
 | Learning | Lessons and problems recorded in the state store; a defects catalog every runner reads | A defect class seen twice becomes a mechanical check, and the written rule is deleted |
 
@@ -142,9 +144,19 @@ GitHub cannot require different statuses for different labels, so the server can
 enforced only by the hook. A receipt is also only a record: it says a review was reported
 on that commit, not that the review was good.
 
+## What is public
+
+The old loop kept tickets, questions and findings in local files. With GitHub as the
+state they would have been public on the public code repos, so they go to the private
+tracker (`tracker` in the project config), and a hook refuses an issue filed anywhere
+else. What a public code repo still shows: branch names, pull request titles and bodies,
+the risk label, and receipt names with a bare result. The procedure limits each of those
+to what a stranger may read, but only the issue rule is enforced by code. Plan files in
+`docs/plans/` were already public and are unchanged.
+
 ## Not proven
 
-- The loop has not run a row end to end. The Python is tested (100 tests, and a mutation
+- The loop has not run a row end to end. The Python is tested (115 tests, and a mutation
   check of each merge rule). Reading a pull request and its statuses was tried against
   the real GitHub API; the rest of the hook's GitHub calls ran against a fake.
 - Writing a commit status needs a token that may do so. That was not tried against the

@@ -20,7 +20,8 @@ enough). Check: `loop-receipt --help` prints its four commands.
 Copy `project.example.json` to `~/.config/devloop/project.json` and fill it in. To keep
 more than one project, point `DEVLOOP_PROJECT` at the file for the session.
 
-The hook and `loop-receipt` read three keys: `repos` (each `base` branch is protected,
+The hook and `loop-receipt` read four keys: `tracker` (the private repo for issues; with
+it set, the hook refuses an issue filed anywhere else), `repos` (each `base` branch is protected,
 and the merge rule covers only the repos named here), `gates` (the receipts each risk
 needs) and `integration_prefix`. The rest are values the
 orchestrator and the runner brief use: commands, paths and capacity. A config file that
@@ -28,10 +29,17 @@ cannot be parsed stops every push and merge until it is fixed.
 
 ## 3. GitHub
 
-In each repo:
+In the tracker repo, which must be private:
 
 - Labels: `risk:R0`, `risk:R1`, `risk:R2`, `risk:R3`, `ready-for-agent`, `needs-owner`,
   `loop:follow-up`.
+
+In each code repo:
+
+- Labels: `risk:R0`, `risk:R1`, `risk:R2`, `risk:R3`. The merge hook reads the risk from
+  the pull request.
+- If the repo is public and has an issue tracker of its own, that tracker is for users.
+  The loop files nothing there.
 - The `gh` login must be able to write commit statuses and merge pull requests.
 - Branch protection on the base branch: require a pull request, require CI, and require
   the status `loop/tests`. GitHub cannot vary required statuses by label, so the review
@@ -92,8 +100,8 @@ Notes that matter in practice:
   The loop's cross-model review is the project's own command, not pstack's.
 - gstack needs Bun and its own setup step, and its skills run a start-up script. Install
   it only for the `qa` skill, and only if the repo's verify skill is not enough.
-- Run `/setup-matt-pocock-skills` once per repo and choose GitHub as the tracker, so
-  `to-tickets` files issues with the `ready-for-agent` label.
+- Run `/setup-matt-pocock-skills` once per repo, choose GitHub as the tracker and name
+  the tracker repo, so `to-tickets` files issues there with the `ready-for-agent` label.
 
 ## 6. Moving from the old loop
 

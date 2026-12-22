@@ -36,6 +36,52 @@ def repo(tmp_path):
     return tmp_path
 
 
+# --- rule 0: issues go to the tracker repo --------------------------------------
+
+TRACKED = {"tracker": "acme/private", "repos": [{"slug": "acme/app", "base": "main"}]}
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue create --title t --body b",
+        "gh issue create -R acme/app --title t --label needs-owner",
+        "gh -R acme/app issue create --title t",
+        "gh api repos/acme/app/issues -f title=t -f body=b",
+        "gh api -X POST repos/acme/app/issues --input ticket.json",
+    ],
+)
+def test_an_issue_outside_the_tracker_is_denied(command, repo):
+    for worker in (False, True):
+        reason = decide(command, cwd=str(repo), config=TRACKED, worker=worker)
+        assert "gh issue create -R acme/private" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue create -R acme/private --title t --label needs-owner",
+        "gh issue create --repo=Acme/Private --title t",
+        "gh api repos/acme/private/issues -f title=t",
+        "gh issue list -R acme/app --label bug",
+        "gh issue view 4 -R acme/app",
+        "gh api repos/acme/app/issues",
+        "gh api repos/acme/app/issues/4/comments",
+        "gh pr create --draft --title t --body-file b.md",
+    ],
+)
+def test_the_tracker_and_reads_pass(command, repo):
+    assert decide(command, cwd=str(repo), config=TRACKED) is None
+
+
+def test_without_a_tracker_issues_are_not_checked(repo):
+    assert decide("gh issue create --title t", cwd=str(repo)) is None
+
+
+def test_an_issue_with_no_repo_to_tell_is_denied():
+    assert "tracker" in decide("gh issue create --title t", config=TRACKED)
+
+
 # --- rule 1: nothing pushes to a base branch -----------------------------------
 
 

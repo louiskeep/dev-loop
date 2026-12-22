@@ -31,6 +31,8 @@ or a `row/` branch, and never record a review. A hook refuses each of those.
   124 is a hang, not a failure.
 - Lint and format your own edits with the tools CI runs, before each commit.
 - Logs and errors carry locations, counts and type names, never data values.
+- The repo may be public. A commit message, a branch name and a receipt note say what
+  changed or a bare result, never a finding or a weakness. Do not file issues.
 - Commits follow the project's message rule, final line `<commit_signoff>`.
 - Never use a bare `git stash`, `git checkout -- FILE` over uncommitted work, a force
   push or `pkill -f`.

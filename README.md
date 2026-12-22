@@ -4,8 +4,10 @@ dev-loop is a Claude Code plugin. One orchestrator session runs development work
 project, with runners as its subagents. The loop has five steps: align, slice, build,
 prove, ship.
 
-The plugin keeps no state. Tickets are GitHub issues, slices are pull requests, risk is
-a label, and review and test results are commit statuses on the exact head.
+The plugin keeps no state. Tickets are GitHub issues in one private tracker repo, slices
+are pull requests, risk is a label, and review and test results are commit statuses on
+the exact head. A code repo can be public: nothing but the change itself is written
+there.
 
 ## What is in it
 
@@ -51,6 +53,7 @@ The project config can change the table (`gates`).
 
 ## What the hooks enforce
 
+- With a `tracker` repo configured, issues are filed only there.
 - Nothing pushes to a base branch. Work lands through a pull request.
 - A subagent never merges, never pushes a `row/` branch, and records only `tests`.
 - The orchestrator merges with `gh pr merge N --squash --match-head-commit SHA`, run by
