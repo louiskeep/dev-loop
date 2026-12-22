@@ -4,21 +4,14 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SS = str(REPO / "hooks" / "session_start.py")
 
 
-def test_session_start_emits_preamble_context():
-    env = {"CLAUDE_PLUGIN_ROOT": str(REPO), "PATH": __import__("os").environ["PATH"]}
+def test_session_start_points_at_the_skill():
     out = subprocess.run(
-        [sys.executable, SS],
-        input="{}",
+        [sys.executable, str(REPO / "hooks" / "session_start.py")],
         capture_output=True,
         text=True,
-        check=False,
-        env=env,
+        check=True,
     )
-    assert out.returncode == 0
-    payload = json.loads(out.stdout)
-    hso = payload["hookSpecificOutput"]
-    assert hso["hookEventName"] == "SessionStart"
-    assert "conductor" in hso["additionalContext"].lower()
+    context = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "dev-loop" in context and "receipts" in context

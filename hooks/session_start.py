@@ -1,8 +1,7 @@
-"""SessionStart hook: emit the conductor preamble as additionalContext.
+"""SessionStart hook: tell the session the loop's merge rules exist.
 
-Gated on the Task 0 finding: if SessionStart additionalContext does not reach the
-model in this build, this becomes a no-op and the skill's description trigger is
-the sole load path.
+The text is short on purpose. The procedure lives in the dev-loop skill, which
+loads only when loop work starts.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ from pathlib import Path
 _PREAMBLE = (
     Path(os.environ.get("CLAUDE_PLUGIN_ROOT") or Path(__file__).resolve().parent.parent)
     / "skills"
-    / "conducting-the-loop"
+    / "dev-loop"
     / "PREAMBLE.md"
 )
 
